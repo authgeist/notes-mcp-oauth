@@ -2,7 +2,7 @@
 
 A personal notes server for AI assistants, protected with OAuth. It follows the [2026-07-28 authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) of the Model Context Protocol (MCP).
 
-> **Status: early.** The Keycloak side works: login with a client metadata document, tokens only for this server, and a one-time code before deleting. The notes storage works too. The MCP server runs, tells clients where to log in and accepts only genuine tokens made for it. It has no tools yet, and the client does not exist yet, so most of this page describes what is going to be built. See the [plan](docs/plan.md).
+> **Status: early.** The Keycloak side works: login with a client metadata document, tokens only for this server, and a one-time code before deleting. The notes storage works too. The MCP server tells clients where to log in, accepts only genuine tokens made for it, and has the reading and writing tools. The delete tools and the client do not exist yet, so most of this page describes what is going to be built. See the [plan](docs/plan.md).
 
 ## What it shows
 
@@ -224,13 +224,13 @@ npm ci
 npm test
 ```
 
-Start the MCP server next to the real Keycloak, try real and misused tokens on it, and stop it again:
+Start the MCP server next to the real Keycloak, try real and misused tokens and the tools, and stop it again. The notes it makes go into a temporary file:
 
 ```powershell
 node scripts/check-server.mjs
 ```
 
-To keep it running, use this instead, and stop it with Ctrl+C:
+To keep it running, use this instead, and stop it with Ctrl+C. Notes are kept in `.local/notes.sqlite`:
 
 ```powershell
 npm start

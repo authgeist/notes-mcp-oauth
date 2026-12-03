@@ -1,6 +1,6 @@
 # Project plan
 
-Status: **plan approved, steps 0 to 6 done**. Step 7 is next. The server accepts only genuine tokens made for it, but has no tools yet.
+Status: **plan approved, steps 0 to 7 done**. Step 8 is next. The reading and writing tools work, each with its own permission.
 
 The rules behind these choices, with links and MUST/SHOULD levels, are in [spec-notes.md](spec-notes.md).
 
@@ -72,7 +72,7 @@ Only Keycloak reads the client document, so it can live on a small static web se
 | `delete_all_notes` | Permanently delete all the user's notes | `notes:delete` | **Yes** | **Yes** |
 
 - **Definition used here:** an action is destructive if the user cannot undo it with another tool.
-- Scopes are flat. `notes:delete` does not include `notes:read`.
+- Scopes are flat. `notes:delete` does not include `notes:read`. The writing tools return only the note's ID and version, so `notes:write` alone cannot be used to read notes.
 - Every request needs a valid token with at least one `notes:` scope. `tools/list` shows all tools, so a client can discover that deleting exists and then ask for permission.
 - A tool without a declared scope must stop the server from starting. Forgetting one cannot open a hole.
 - The metadata lists only `notes:read`, the minimum to begin. Other scopes are requested when needed.

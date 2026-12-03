@@ -1,7 +1,7 @@
 import { request, type IncomingHttpHeaders, type OutgoingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { discoverOAuthProtectedResourceMetadata, extractWWWAuthenticateParams } from '@modelcontextprotocol/client';
-import { OAuthError, OAuthErrorCode, type AuthInfo } from '@modelcontextprotocol/server';
+import { OAuthError, OAuthErrorCode, type AuthInfo, type McpHttpHandler } from '@modelcontextprotocol/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp } from '../src/http/app.ts';
 
@@ -9,13 +9,19 @@ const METADATA = '/.well-known/oauth-protected-resource/mcp';
 const METADATA_URL = `https://localhost:3443${METADATA}`;
 const REFUSED = new OAuthError(OAuthErrorCode.InvalidToken, 'Not valid');
 
+// Stands for everything behind the gate. test/tools.test.ts tests the real thing.
+const behind = vi.fn<McpHttpHandler['fetch']>();
 const verifyAccessToken = vi.fn<(token: string) => Promise<AuthInfo>>();
 let server: Server;
 beforeEach(async () => {
   verifyAccessToken.mockReset().mockRejectedValue(REFUSED);
-  await new Promise<void>((ready) => { server = createApp({ verifyAccessToken }).listen(0, '127.0.0.1', () => ready()); });
+  behind.mockReset().mockImplementation(async () => new Response('behind the gate'));
+  const mcp = { fetch: behind } as unknown as McpHttpHandler;
+  await new Promise<void>((ready) => { server = createApp({ verifyAccessToken }, mcp).listen(0, '127.0.0.1', () => ready()); });
 });
-afterEach(() => new Promise((done) => server.close(done)));
+afterEach(async () => {
+  await new Promise((done) => server.close(done));
+});
 
 interface Answer { status: number; headers: IncomingHttpHeaders; text: string }
 // fetch() does not allow changing Host, so this uses the basic client.
@@ -113,10 +119,12 @@ describe('without a usable token', () => {
 
   test.each(['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'HEAD'])('%s is refused too', async (method) => {
     expect((await send(method, '/mcp')).status).toBe(401);
+    expect(behind).not.toHaveBeenCalled();
   });
 
   test.each(['/mcp/', '/MCP', '/mcp/anything', '/%6dcp'])('%s is no way around it', async (path) => {
     expect((await call({}, path)).status).toBeOneOf([401, 404]);
+    expect(behind).not.toHaveBeenCalled();
   });
 
   test('a body that is not JSON does not change the answer', async () => {
@@ -132,9 +140,10 @@ describe('even if the verifier accepts the token', () => {
   const { resource: _resource, ...noResource } = info;
   const { expiresAt: _expiresAt, ...noExpiry } = info;
 
-  test('a good one passes the gate, but there is nothing behind it yet', async () => {
+  test('only a good one passes the gate', async () => {
     verifyAccessToken.mockResolvedValue(info);
-    expect((await call({ authorization: 'Bearer good' })).status).toBe(404);
+    expect((await call({ authorization: 'Bearer good' })).text).toBe('behind the gate');
+    expect(behind.mock.calls[0]?.[1]?.authInfo).toMatchObject(info);
     expect(verifyAccessToken).toHaveBeenCalledExactlyOnceWith('good');
   });
 
@@ -146,6 +155,7 @@ describe('even if the verifier accepts the token', () => {
   ])('one %s is refused', async (_, wrong) => {
     verifyAccessToken.mockResolvedValue(wrong);
     expect((await call({ authorization: 'Bearer good' })).status).toBe(401);
+    expect(behind).not.toHaveBeenCalled();
   });
 
   test.each([[[]], [['openid']], [['notes:readx']]])('one with only the permissions %j gets 403 with the first one to ask for', async (scopes) => {
@@ -157,7 +167,7 @@ describe('even if the verifier accepts the token', () => {
 
   test.each(['notes:write', 'notes:delete'])('%s alone is enough to pass the gate', async (scope) => {
     verifyAccessToken.mockResolvedValue({ ...info, scopes: [scope] });
-    expect((await call({ authorization: 'Bearer good' })).status).toBe(404);
+    expect((await call({ authorization: 'Bearer good' })).text).toBe('behind the gate');
   });
 
   test('a broken verifier gives no access and shows no details', async () => {

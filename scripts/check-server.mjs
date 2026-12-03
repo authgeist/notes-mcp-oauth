@@ -1,25 +1,49 @@
-// Steps 5 and 6 check: starts the real server over HTTPS next to the real
-// Keycloak, follows the discovery steps a client would, and tries real tokens.
+// Steps 5 to 7 check: starts the real server over HTTPS next to the real
+// Keycloak, follows the discovery steps a client would, tries real tokens and
+// uses the tools. The notes go into a temporary file.
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
-import { networkInterfaces } from 'node:os';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { check, finish, logIn, readToken, redeem, token } from './lib/login.mjs';
 import { ISSUER, RESOURCE, readSecrets } from './lib/local.mjs';
 
 const { port, origin } = new URL(RESOURCE);
-const server = spawn(process.execPath, [join(import.meta.dirname, '..', 'src', 'main.ts')], { stdio: ['ignore', 'pipe', 'inherit'] });
+const folder = mkdtempSync(join(tmpdir(), 'notes-check-'));
+const server = spawn(process.execPath, [join(import.meta.dirname, '..', 'src', 'main.ts')], {
+  stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, NOTES_FILE: join(folder, 'notes.sqlite') },
+});
 process.on('exit', () => server.kill());
 await new Promise((ready, failed) => {
   server.stdout.once('data', ready);
   server.once('exit', () => failed(new Error(`The server did not start. Is something else using port ${port}?`)));
 });
 
-const call = (headers) => fetch(RESOURCE, {
+const VERSION = '2026-07-28';
+const call = (headers, method = 'tools/list', params = {}) => fetch(RESOURCE, {
   method: 'POST',
-  headers: { 'content-type': 'application/json', ...headers },
-  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+  headers: {
+    'content-type': 'application/json',
+    accept: 'application/json, text/event-stream',
+    'mcp-protocol-version': VERSION,
+    'mcp-method': method,
+    ...(params.name && { 'mcp-name': params.name }),
+    ...headers,
+  },
+  body: JSON.stringify({
+    jsonrpc: '2.0', id: 1, method,
+    params: {
+      ...params,
+      _meta: {
+        'io.modelcontextprotocol/protocolVersion': VERSION,
+        'io.modelcontextprotocol/clientInfo': { name: 'check-server', version: '1' },
+        'io.modelcontextprotocol/clientCapabilities': {},
+      },
+    },
+  }),
 });
 
 console.log('Discovery, knowing only the server address');
@@ -47,8 +71,7 @@ const tries = async (name, bearer, expected, headers) => {
   const got = await answer(bearer, headers);
   check(name, got === expected, got);
 };
-// 404: it got past the token checks, and there are no tools behind them yet.
-await tries('the access token of a logged-in user passes', tokens.access_token, '404');
+await tries('the access token of a logged-in user passes', tokens.access_token, '200');
 await tries('but not when a web page sends it', tokens.access_token, '403', { origin: 'https://evil.example' });
 const [head, body, signature] = tokens.access_token.split('.');
 const changed = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, 'base64url')), scope: 'notes:read notes:delete' })).toString('base64url');
@@ -89,6 +112,23 @@ try {
   await fetch(created.headers.get('location'), { method: 'DELETE', headers: asAdmin });
 }
 
+console.log('\nEach tool needs its permission');
+const use = async (bearer, name, args) => {
+  const res = await call({ authorization: `Bearer ${bearer}` }, 'tools/call', { name, arguments: args });
+  return { status: res.status, challenge: res.headers.get('www-authenticate'), result: (await res.json()).result?.structuredContent };
+};
+const note = { title: 'From the check', body: 'Hello' };
+const denied = await use(tokens.access_token, 'create_note', note);
+check('creating with only notes:read gets 403', denied.status === 403, denied.status);
+const missing = denied.challenge?.match(/[ ,]scope="([^"]+)"/)?.[1];
+check('the refusal names the missing permission', missing === 'notes:write', denied.challenge);
+// What a client does then: ask again, for the old permissions and the new one.
+const more = await redeem(await logIn({ scope: `notes:read ${missing}` }));
+const made = await use(more.access_token, 'create_note', note);
+check('with both permissions it works', made.status === 200 && made.result?.created, JSON.stringify(made));
+const seen = await use(tokens.access_token, 'read_note', { id: made.result?.created.id });
+check('the same user can read the note with the first token', seen.result?.note.body === 'Hello', JSON.stringify(seen));
+
 console.log('\nOnly this computer, only HTTPS');
 const plain = await fetch(RESOURCE.replace('https', 'http')).then((r) => r.status, () => 'no answer');
 check('plain HTTP gets no answer', plain === 'no answer', plain);
@@ -103,4 +143,5 @@ for (const address of addresses) if (await reachable(address)) open.push(address
 check(`closed on this computer's ${addresses.length} network address(es)`, open.length === 0, open);
 
 finish();
+server.once('exit', () => rmSync(folder, { recursive: true, force: true }));
 server.kill();
