@@ -1,6 +1,6 @@
 # Project plan
 
-Status: **plan approved, steps 0 and 1 done**. Step 2 is next. No server code has been written yet.
+Status: **plan approved, steps 0 to 2 done**. Step 3 is next. No server code has been written yet.
 
 The rules behind these choices, with links and MUST/SHOULD levels, are in [spec-notes.md](spec-notes.md).
 
@@ -124,7 +124,7 @@ After step-up the user can delete for up to 5 minutes. Then the server asks agai
 | Headers name a harmless tool while the body names `delete_note` | The scope is chosen from the body, and mismatches are rejected | None known |
 | `acr_values` removed in the browser | The server checks the token, not the request | None known |
 | An attacker who knows the password registers their own OTP device | The OTP device is set up at first login, before any notes exist | Whoever logs in first |
-| A fake client uses someone else's metadata document and a localhost callback | Trusted domain list, consent screen, PKCE | Known CIMD limit: a local program can pretend to be another one |
+| A fake client uses someone else's metadata document and a localhost callback | Trusted domain list, consent screen, PKCE | Known CIMD limit: a local program can pretend to be another one. Keycloak's consent screen does not show the callback address either |
 | A malicious client ID makes Keycloak call internal addresses (SSRF) | Short trusted domain list, size limit | Wider blocking arrives in a later Keycloak version |
 | Stolen authorization code, or a mix-up between servers | PKCE, `state`, `iss` check | None known |
 | A website calls the local server (DNS rebinding) | `Origin` and `Host` checks, listening on `127.0.0.1` only | None known |

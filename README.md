@@ -2,7 +2,7 @@
 
 A personal notes server for AI assistants, protected with OAuth. It follows the [2026-07-28 authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) of the Model Context Protocol (MCP).
 
-> **Status: early.** Keycloak starts with the `notes` realm. The MCP server, the client and the step-up login do not exist yet, so most of this page describes what is going to be built. See the [plan](docs/plan.md).
+> **Status: early.** Login in Keycloak works with a client metadata document, and the tokens are only for this server. The MCP server, the client and the step-up login do not exist yet, so most of this page describes what is going to be built. See the [plan](docs/plan.md).
 
 ## What it shows
 
@@ -168,6 +168,7 @@ sequenceDiagram
 
 - **Two Keycloak features used here are experimental:** Client ID Metadata Documents and resource indicators. Keycloak says they may change in breaking ways, so the version is pinned to 26.8.2. This is a learning project, not a production template.
 - The CIMD standard is still a draft.
+- Keycloak's consent page does not show the address the user is sent back to. The MCP specification requires that, so this rule is not met yet.
 - A stolen access token works until it expires, after at most 5 minutes.
 - Step-up shows that the user was present recently. It does not confirm each single deletion.
 
@@ -178,15 +179,15 @@ sequenceDiagram
 
 ## Running it
 
-For now this starts only Keycloak. You need [Node.js 24](https://nodejs.org), [Docker](https://docs.docker.com/get-started/get-docker/) and OpenSSL 3.2 or newer, which comes with Git for Windows. Run these in the project folder.
+For now this starts Keycloak and a small web server for the client metadata document. You need [Node.js 24](https://nodejs.org), [Docker](https://docs.docker.com/get-started/get-docker/) and OpenSSL 3.2 or newer, which comes with Git for Windows. Run these in the project folder.
 
-Create the local certificates and random passwords. They go into `.local/`, which git ignores:
+Create the local certificates and random passwords. They go into `.local/`, which git ignores. Running it again only adds what is missing:
 
 ```powershell
 node scripts/setup-local.mjs
 ```
 
-Start Keycloak:
+Start both containers:
 
 ```powershell
 docker compose up -d
@@ -198,9 +199,15 @@ Check that it is ready and advertises what MCP needs:
 node scripts/check-keycloak.mjs
 ```
 
+Log in as the demo user, look at the token, and try requests that must be refused. The script fills in Keycloak's login pages by itself:
+
+```powershell
+node scripts/check-login.mjs --show-token
+```
+
 The admin console is at <https://localhost:8443/admin>. Your browser warns about the certificate because it was made on your own computer. The user name and password are in `.local/keycloak.env`.
 
-Stop Keycloak and delete its data. The next start loads the realm file again, so do this after changing `keycloak/notes-realm.json`:
+Stop everything and delete Keycloak's data. The next start loads the realm file again, so do this after changing `keycloak/notes-realm.json`:
 
 ```powershell
 docker compose down

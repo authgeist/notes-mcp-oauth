@@ -124,7 +124,7 @@ Changes in draft-03 that matter here:
 
 ## 3. What Keycloak supports
 
-Checked against Keycloak **26.8.2**, the latest release (2026-11-05): the [MCP guide][kc-mcp], the [step-up documentation][kc-stepup] and the source code at that tag. Step 1 confirmed by running it that both experimental features start together and that CIMD support is advertised. The rest has not been run yet.
+Checked against Keycloak **26.8.2**, the latest release (2026-11-05): the [MCP guide][kc-mcp], the [step-up documentation][kc-stepup] and the source code at that tag. Steps 1 and 2 confirmed by running it that CIMD, resource indicators, the audience and PKCE rules work together. The step-up part has not been run yet.
 
 | Need | Status in 26.8.2 | Since | How to turn it on |
 | --- | --- | --- | --- |
@@ -147,6 +147,16 @@ We plan to use the second as the main way. A normal MCP client understands "you 
 
 Keycloak warns that a user can edit `acr_values` in the browser's address bar. So the MCP server must check `acr` and `auth_time` in the token itself, whatever was requested.
 
+### What step 2 showed
+
+Run with `scripts/check-login.mjs` against 26.8.2:
+
+- Keycloak fetched the client document, accepted any port on the `127.0.0.1` callback, and issued a token whose `aud` is only our server.
+- Refreshing kept the same audience and scope.
+- If a client leaves out `resource`, the allow list is not checked, but the audience does not get wider. The token is for our server only or, if this is the first login Keycloak sees from that client, has no `aud` at all. The MCP server must refuse a token without `aud`.
+- PKCE is enforced from the very first request of an unknown client.
+- Using a code or a refresh token twice fails, and also ends the refresh tokens already issued from that login.
+
 ### Known gaps that affect this design
 
 | Gap | Effect here | What we do |
@@ -158,6 +168,7 @@ Keycloak warns that a user can edit `acr_values` in the browser's address bar. S
 | [#53261][kc-53261]: refreshing an *offline* token widens its audience | The server could receive a token valid elsewhere too | Disable `offline_access`: the realm file declares it but gives it to nobody, because Keycloak creates its own version when it is missing. Accept only tokens with exactly one audience |
 | [#54392][kc-54392]: blocking of private addresses follows the newer drafts only in an open change | 26.8.2 relies on the trusted domain list against SSRF | Keep that list short. Expect a setting change when upgrading |
 | [#55594][kc-55594]: a loopback redirect registered with a port accepts only that port | Some clients fail if their port is busy | Our own client registers its loopback address without a port |
+| The consent page shows the hostname of the client ID but not of the redirect URI (seen in step 2) | The MCP spec says the AS MUST show the redirect hostname. **Not met** | Listed as a known limit. A custom consent page might fix it, not tried yet |
 | If a client document has a `scope` field, the default scopes are replaced by `basic` (seen in the source code) | The `acr` claim could be missing | Attach the `acr` mapper to `notes:delete`. The server refuses when `acr` is missing |
 
 ### Options if an experimental feature does not work

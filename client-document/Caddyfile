@@ -1,0 +1,12 @@
+# A small static web server for the client metadata document.
+{
+	admin off
+	auto_https off
+}
+
+client.notes.test:9443 {
+	tls /certs/client.crt /certs/client.key
+	header Cache-Control "max-age=300"
+	root * /srv
+	file_server
+}

@@ -113,6 +113,61 @@
   ],
   "defaultDefaultClientScopes": ["basic", "acr"],
   "defaultOptionalClientScopes": ["notes:read", "notes:write", "notes:delete"],
+  "clientProfiles": {
+    "profiles": [
+      {
+        "name": "client-documents",
+        "description": "Reads client metadata documents and limits tokens to the notes server",
+        "executors": [
+          {
+            "executor": "client-id-metadata-document",
+            "configuration": {
+              "cimd-allow-http-scheme": false,
+              "cimd-allow-permitted-domains": ["client.notes.test", "127.0.0.1"],
+              "cimd-restrict-same-domain": false,
+              "cimd-required-properties": ["client_name", "redirect_uris"],
+              "cimd-resource-indicator-allow-list": ["https://localhost:3443/mcp"],
+              "only-allow-confidential-client": false,
+              "accept-public-client-with-confidential-client-only-grant": false
+            }
+          }
+        ]
+      },
+      {
+        "name": "pkce-s256",
+        "description": "Requires PKCE with S256",
+        "executors": [{ "executor": "pkce-enforcer", "configuration": { "auto-configure": true } }]
+      }
+    ]
+  },
+  "clientPolicies": {
+    "policies": [
+      {
+        "name": "client-documents",
+        "description": "For client IDs that are addresses on our trusted domain",
+        "enabled": true,
+        "conditions": [
+          {
+            "condition": "client-id-uri",
+            "configuration": {
+              "client-id-uri-scheme": ["https"],
+              "client-id-uri-allow-permitted-domains": ["client.notes.test"]
+            }
+          }
+        ],
+        "profiles": ["client-documents"]
+      },
+      {
+        "name": "pkce-for-self-registered-clients",
+        "description": "Separate on purpose: a PKCE rule in the client-documents profile never runs (keycloak/keycloak#52795)",
+        "enabled": true,
+        "conditions": [
+          { "condition": "client-updater-context", "configuration": { "update-client-source": ["ByAnonymous"] } }
+        ],
+        "profiles": ["pkce-s256"]
+      }
+    ]
+  },
   "users": [
     {
       "username": "demo",

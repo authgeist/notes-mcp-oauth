@@ -1,5 +1,6 @@
 // Creates everything that must never be committed, inside .local/:
-//   - a throwaway certificate authority (CA) and a certificate for Keycloak
+//   - a throwaway certificate authority (CA) and certificates for Keycloak and
+//     for the server that hosts the client metadata document
 //   - random passwords for the Keycloak admin and the demo user
 // Safe to run again: existing files are kept. Use --force to replace them.
 import { execFileSync } from 'node:child_process';
@@ -35,10 +36,13 @@ if (existsSync(ca.key) && existsSync(ca.crt)) {
   ]);
   console.log('created  local CA');
   // Certificates signed by an older CA would no longer be valid.
-  for (const ext of ['key', 'crt']) rmSync(join(certs, `keycloak.${ext}`), { force: true });
+  for (const name of ['keycloak', 'client']) {
+    for (const ext of ['key', 'crt']) rmSync(join(certs, `${name}.${ext}`), { force: true });
+  }
 }
 
 issue('keycloak', 'DNS:localhost,IP:127.0.0.1');
+issue('client', 'DNS:client.notes.test');
 
 if (existsSync(envFile)) {
   console.log('kept     passwords');
