@@ -2,7 +2,7 @@
 
 A personal notes server for AI assistants, protected with OAuth. It follows the [2026-07-28 authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) of the Model Context Protocol (MCP).
 
-> **Status: early.** Login in Keycloak works with a client metadata document, and the tokens are only for this server. The MCP server, the client and the step-up login do not exist yet, so most of this page describes what is going to be built. See the [plan](docs/plan.md).
+> **Status: early.** The Keycloak side works: login with a client metadata document, tokens only for this server, and a one-time code before deleting. The MCP server and the client do not exist yet, so most of this page describes what is going to be built. See the [plan](docs/plan.md).
 
 ## What it shows
 
@@ -142,15 +142,15 @@ sequenceDiagram
     end
     C->>U: Open the login page again
     U->>K: Authorization request with earlier scopes plus notes:delete
-    Note over K: notes:delete always requires the one-time code
-    K->>U: Ask for the one-time code
-    U->>K: One-time code
+    Note over K: notes:delete always requires password and one-time code
+    K->>U: Ask for both, even if already logged in
+    U->>K: Password and one-time code
     K-->>U: Redirect with a new code
     U->>C: Deliver the code
     C->>K: Code, PKCE verifier and resource
-    K-->>C: New token with notes:delete, acr 2 and a fresh auth_time
+    K-->>C: New token with notes:delete, acr 2, amr otp and a fresh auth_time
     C->>M: tools/call delete_note with the new token
-    Note over M: Check scope, acr and auth_time in the token itself
+    Note over M: Check scope, acr, amr and auth_time in the token itself
     M-->>C: Note deleted
 ```
 
@@ -181,7 +181,7 @@ sequenceDiagram
 
 For now this starts Keycloak and a small web server for the client metadata document. You need [Node.js 24](https://nodejs.org), [Docker](https://docs.docker.com/get-started/get-docker/) and OpenSSL 3.2 or newer, which comes with Git for Windows. Run these in the project folder.
 
-Create the local certificates and random passwords. They go into `.local/`, which git ignores. Running it again only adds what is missing:
+Create the local certificates, random passwords and the secret for the demo user's one-time codes. They go into `.local/`, which git ignores. Running it again only adds what is missing:
 
 ```powershell
 node scripts/setup-local.mjs
@@ -203,6 +203,12 @@ Log in as the demo user, look at the token, and try requests that must be refuse
 
 ```powershell
 node scripts/check-login.mjs --show-token
+```
+
+Check that deleting needs a new one-time code. The script also plays the demo user's authenticator app, so it can take up to a minute:
+
+```powershell
+node scripts/check-stepup.mjs
 ```
 
 The admin console is at <https://localhost:8443/admin>. Your browser warns about the certificate because it was made on your own computer. The user name and password are in `.local/keycloak.env`.

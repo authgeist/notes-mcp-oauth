@@ -1,11 +1,12 @@
 // Creates everything that must never be committed, inside .local/:
 //   - a throwaway certificate authority (CA) and certificates for Keycloak and
 //     for the server that hosts the client metadata document
-//   - random passwords for the Keycloak admin and the demo user
+//   - random passwords for the Keycloak admin and the demo user, and the secret
+//     behind the demo user's one-time codes
 // Safe to run again: existing files are kept. Use --force to replace them.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
@@ -44,17 +45,20 @@ if (existsSync(ca.key) && existsSync(ca.crt)) {
 issue('keycloak', 'DNS:localhost,IP:127.0.0.1');
 issue('client', 'DNS:client.notes.test');
 
-if (existsSync(envFile)) {
-  console.log('kept     passwords');
+const secret = () => randomBytes(18).toString('base64url');
+const wanted = {
+  KC_BOOTSTRAP_ADMIN_USERNAME: () => 'admin',
+  KC_BOOTSTRAP_ADMIN_PASSWORD: secret,
+  NOTES_DEMO_PASSWORD: secret,
+  NOTES_DEMO_OTP_SECRET: () => randomBytes(16).toString('hex'),
+};
+const env = existsSync(envFile) ? readFileSync(envFile, 'utf8') : '';
+const missing = Object.keys(wanted).filter((name) => !env.includes(`${name}=`));
+if (missing.length) {
+  writeFileSync(envFile, env + missing.map((name) => `${name}=${wanted[name]()}\n`).join(''), { mode: 0o600 });
+  console.log(`created  ${missing.join(', ')} in .local/keycloak.env`);
 } else {
-  const password = () => randomBytes(18).toString('base64url');
-  writeFileSync(envFile, [
-    'KC_BOOTSTRAP_ADMIN_USERNAME=admin',
-    `KC_BOOTSTRAP_ADMIN_PASSWORD=${password()}`,
-    `NOTES_DEMO_PASSWORD=${password()}`,
-    '',
-  ].join('\n'), { mode: 0o600 });
-  console.log('created  passwords in .local/keycloak.env');
+  console.log('kept     passwords');
 }
 
 function issue(name, san) {

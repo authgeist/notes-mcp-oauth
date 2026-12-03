@@ -37,6 +37,8 @@ services:
     volumes:
       - ./client-document/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./client-document/client.json:/srv/client.json:ro
+      # Only for tests: another client that the same user logs in to.
+      - ./client-document/second-client.json:/srv/second-client.json:ro
       # Only for tests: its client_id does not match its own address.
       - ./client-document/wrong-id.json:/srv/wrong-id.json:ro
       - ./.local/certs/client.crt:/certs/client.crt:ro

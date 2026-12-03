@@ -1,6 +1,6 @@
 # Project plan
 
-Status: **plan approved, steps 0 to 2 done**. Step 3 is next. No server code has been written yet.
+Status: **plan approved, steps 0 to 3 done**. Step 4 is next. No server code has been written yet.
 
 The rules behind these choices, with links and MUST/SHOULD levels, are in [spec-notes.md](spec-notes.md).
 
@@ -89,7 +89,7 @@ On every request, in this order. Any failure means no access.
 5. `exp` is present and in the future, and `nbf`, if present, has passed. Allowed clock difference: 5 seconds.
 6. It is an access token (`typ` claim `Bearer`), not an ID or refresh token, and it has a `sub`.
 7. It has the scope for the tool named in the request **body**.
-8. For destructive tools: `acr` is `2`, and `auth_time` is at most 5 minutes old.
+8. For destructive tools: `acr` is `2`, `auth_time` is at most 5 minutes old, and `amr` contains `otp`. Step 3 showed that the first two are not enough (see below).
 
 ## How step-up works
 
@@ -100,17 +100,19 @@ MCP's own step-up only adds a scope. That proves the client asked for more, not 
 | The scope `notes:delete` | `403`, `error="insufficient_scope"`, `scope="notes:delete"` (MCP spec) |
 | A strong or recent enough login | `401`, `error="insufficient_user_authentication"`, `acr_values="2"`, `max_age="300"`, `scope="notes:delete"` (RFC 9470) |
 
-In Keycloak, requesting `notes:delete` always triggers a login flow that asks for a one-time code (OTP). A client that understands only the first answer still goes through the second factor. A client that understands RFC 9470 can also react to the second answer.
+In Keycloak, requesting `notes:delete` always triggers a login flow that asks for the password and a one-time code (OTP), even if the user is already logged in. A client that understands only the first answer still goes through the second factor. A client that understands RFC 9470 can also react to the second answer.
 
-After step-up the user can delete for up to 5 minutes. Then the server asks again, even if the client refreshed its token, because refreshing does not count as logging in.
+After step-up the user can delete for up to 5 minutes. Then the server asks again, even if the client refreshed its token, because refreshing does not count as logging in. A token refreshed more than 2 minutes after the code no longer has `otp` in `amr`, so a client that refreshes early is asked again sooner.
 
 **Honest limit:** step-up proves the user was there recently. It does not prove they meant to delete *this* note. Within those 5 minutes a misled assistant could delete more than intended. A confirmation for each deletion could be a later addition.
 
-**To prove in step 3**, because it comes from reading Keycloak's code and not from running it:
+**Proven in step 3** with `scripts/check-stepup.mjs`:
 
 - the OTP is asked for even when the user is already logged in
 - `acr` and `auth_time` reach the access token with the right values
 - `auth_time` does not move forward when a token is refreshed
+
+**Found in step 3: `acr` and `auth_time` together can mislead.** Keycloak keeps `auth_time` per browser session but `acr` per client. If the user steps up in client A and later types only the password for client B, A's refreshed token says `acr` 2 with a new `auth_time`, although no new code was entered. `amr` shows the truth, because Keycloak lists `otp` only for 2 minutes after a code was really used. So the server checks all three. In the worst case, a code is 7 minutes old when it counts: 2 minutes plus the 5-minute life of the token.
 
 ## Threats
 
@@ -123,7 +125,8 @@ After step-up the user can delete for up to 5 minutes. Then the server asks agai
 | One user reads another's notes | Every database query filters by owner | None known |
 | Headers name a harmless tool while the body names `delete_note` | The scope is chosen from the body, and mismatches are rejected | None known |
 | `acr_values` removed in the browser | The server checks the token, not the request | None known |
-| An attacker who knows the password registers their own OTP device | The OTP device is set up at first login, before any notes exist | Whoever logs in first |
+| An attacker who knows the password registers their own OTP device | New users must set up the device at first login, before any notes exist. Adding another one needs a code from the first | Whoever logs in first |
+| A password-only login in another client makes an old step-up look new | The server also checks `amr` | A code up to 7 minutes old |
 | A fake client uses someone else's metadata document and a localhost callback | Trusted domain list, consent screen, PKCE | Known CIMD limit: a local program can pretend to be another one. Keycloak's consent screen does not show the callback address either |
 | A malicious client ID makes Keycloak call internal addresses (SSRF) | Short trusted domain list, size limit | Wider blocking arrives in a later Keycloak version |
 | Stolen authorization code, or a mix-up between servers | PKCE, `state`, `iss` check | None known |
@@ -139,12 +142,12 @@ Each step ends with a stop for review. The riskiest part, Keycloak's experimenta
 | 0 | This plan, the spec notes and the README draft | Your review |
 | 1 | **Keycloak starts.** Docker Compose, local certificates, a `notes` realm with the three scopes, and a demo user with a generated password. *Needs Docker, which will only be installed after you agree* | The metadata address answers over HTTPS, shows the right issuer, PKCE `S256` and CIMD support |
 | 2 | **CIMD and audience.** Client document, client policies, PKCE rule, resource allow list | A script logs in and gets a token whose `aud` is only our server. These must fail: no PKCE, unknown domain, wrong redirect, wrong `resource`, a DCR attempt |
-| 3 | **Step-up login in Keycloak.** OTP flow tied to `notes:delete` | The three points under "To prove in step 3". **Decision point:** if steps 2 or 3 fail, we choose a fallback from the spec notes together |
+| 3 | **Step-up login in Keycloak.** OTP flow tied to `notes:delete` | The three points under "Proven in step 3". **Decision point:** if steps 2 or 3 fail, we choose a fallback from the spec notes together |
 | 4 | **Notes storage.** Project setup and database, no network | Unit tests: create, edit, restore, delete, and one user cannot reach another's notes |
 | 5 | **A server that refuses everyone.** HTTPS, metadata document, 401 challenge, `Origin` and `Host` checks | Tests compare the metadata and headers with the spec. No request gets in |
 | 6 | **Token checks.** | Tests with locally signed tokens: one good token passes. Wrong key, algorithm, issuer, audience, extra audience, type, and expired or missing claims all fail |
 | 7 | **Read and write tools with scopes** | Every tool is tried with every scope. Header and body mismatch fails. A tool without a scope stops startup |
-| 8 | **Delete tools with step-up** | Tests for missing scope, weak login, old login, missing `acr`, and success |
+| 8 | **Delete tools with step-up** | Tests for missing scope, weak login, old login, missing `acr`, missing `otp` in `amr`, and success |
 | 9 | **Demo client.** Discovery, login in the browser, tool calls, step-up | A full run against the real Keycloak: read, try to delete, enter the OTP, delete |
 | 10 | **End-to-end and attack tests, final README** | One command runs everything. A fresh copy works by following the README only |
 | 11 | *Optional:* connect a real MCP client that supports CIMD | Read a note and delete one through it |

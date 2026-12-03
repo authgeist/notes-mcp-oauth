@@ -124,7 +124,7 @@ Changes in draft-03 that matter here:
 
 ## 3. What Keycloak supports
 
-Checked against Keycloak **26.8.2**, the latest release (2026-11-05): the [MCP guide][kc-mcp], the [step-up documentation][kc-stepup] and the source code at that tag. Steps 1 and 2 confirmed by running it that CIMD, resource indicators, the audience and PKCE rules work together. The step-up part has not been run yet.
+Checked against Keycloak **26.8.2**, the latest release (2026-11-05): the [MCP guide][kc-mcp], the [step-up documentation][kc-stepup] and the source code at that tag. Steps 1 and 2 confirmed by running it that CIMD, resource indicators, the audience and PKCE rules work together. Step 3 confirmed the step-up part.
 
 | Need | Status in 26.8.2 | Since | How to turn it on |
 | --- | --- | --- | --- |
@@ -156,6 +156,16 @@ Run with `scripts/check-login.mjs` against 26.8.2:
 - If a client leaves out `resource`, the allow list is not checked, but the audience does not get wider. The token is for our server only or, if this is the first login Keycloak sees from that client, has no `aud` at all. The MCP server must refuse a token without `aud`.
 - PKCE is enforced from the very first request of an unknown client.
 - Using a code or a refresh token twice fails, and also ends the refresh tokens already issued from that login.
+
+### What step 3 showed
+
+Run with `scripts/check-stepup.mjs` against 26.8.2:
+
+- The policy `client-scopes` + `auth-flow-enforcer` forces our delete login flow. `acr_values=1`, `prompt=none`, a request object, or an existing login do not avoid it.
+- `auth-flow-loa` only *labels* the result as level 2. It does not ask for level 2. A forced flow that contains the cookie step would therefore accept an existing login and still say `acr` 2 (read in the source code). Ours has no cookie step.
+- `auth_time` belongs to the browser session, and `acr` to the client within it. A password-only login in another client can make an old step-up look new. The `amr` claim, with a maximum age on the code step, reveals it.
+- A one-time code works once.
+- A new user without a code device has to set one up at first login. Adding another device needs a code from the first one.
 
 ### Known gaps that affect this design
 
