@@ -1,0 +1,25 @@
+# Local development only. Run `node scripts/setup-local.mjs` first.
+name: notes-mcp-oauth
+
+services:
+  keycloak:
+    # Pinned: the cimd and resource-indicators features are experimental
+    # and may change between versions.
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    command: start-dev --import-realm
+    env_file: .local/keycloak.env
+    environment:
+      KC_FEATURES: cimd,resource-indicators
+      KC_HOSTNAME: https://localhost:8443
+      KC_HTTPS_CERTIFICATE_FILE: /certs/keycloak.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /certs/keycloak.key
+    ports:
+      # Only this computer can connect. The plain HTTP port is not published.
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+      - ./.local/certs/keycloak.crt:/certs/keycloak.crt:ro
+      - ./.local/certs/keycloak.key:/certs/keycloak.key:ro
+    mem_limit: 1500m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

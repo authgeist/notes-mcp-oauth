@@ -1,6 +1,6 @@
 # Project plan
 
-Status: **plan approved**. Step 1 is in progress. No server code has been written yet.
+Status: **plan approved, steps 0 and 1 done**. Step 2 is next. No server code has been written yet.
 
 The rules behind these choices, with links and MUST/SHOULD levels, are in [spec-notes.md](spec-notes.md).
 

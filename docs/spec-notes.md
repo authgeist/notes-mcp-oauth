@@ -124,7 +124,7 @@ Changes in draft-03 that matter here:
 
 ## 3. What Keycloak supports
 
-Checked against Keycloak **26.8.2**, the latest release (2026-11-05): the [MCP guide][kc-mcp], the [step-up documentation][kc-stepup] and the source code at that tag. Nothing here has been run yet.
+Checked against Keycloak **26.8.2**, the latest release (2026-11-05): the [MCP guide][kc-mcp], the [step-up documentation][kc-stepup] and the source code at that tag. Step 1 confirmed by running it that both experimental features start together and that CIMD support is advertised. The rest has not been run yet.
 
 | Need | Status in 26.8.2 | Since | How to turn it on |
 | --- | --- | --- | --- |
@@ -155,7 +155,7 @@ Keycloak warns that a user can edit `acr_values` in the browser's address bar. S
 | [#55130][kc-55130]: a client document can name any realm scope | A client could attach scopes we did not intend for it | Keep the realm small, trust only listed domains, and require consent |
 | [#55106][kc-55106]: a client document can create a client with a service account | Tokens without a human behind them | Trust only listed domains, and reject service-account tokens in the server. They have no fresh second factor either |
 | [#55298][kc-55298]: an allowed resource stays on the client after it is removed from the allow list | Stale audiences | Recreate the local realm when the allow list changes |
-| [#53261][kc-53261]: refreshing an *offline* token widens its audience | The server could receive a token valid elsewhere too | Remove `offline_access` from the realm, and accept only tokens with exactly one audience |
+| [#53261][kc-53261]: refreshing an *offline* token widens its audience | The server could receive a token valid elsewhere too | Disable `offline_access`: the realm file declares it but gives it to nobody, because Keycloak creates its own version when it is missing. Accept only tokens with exactly one audience |
 | [#54392][kc-54392]: blocking of private addresses follows the newer drafts only in an open change | 26.8.2 relies on the trusted domain list against SSRF | Keep that list short. Expect a setting change when upgrading |
 | [#55594][kc-55594]: a loopback redirect registered with a port accepts only that port | Some clients fail if their port is busy | Our own client registers its loopback address without a port |
 | If a client document has a `scope` field, the default scopes are replaced by `basic` (seen in the source code) | The `acr` claim could be missing | Attach the `acr` mapper to `notes:delete`. The server refuses when `acr` is missing |

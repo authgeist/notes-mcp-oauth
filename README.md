@@ -2,7 +2,7 @@
 
 A personal notes server for AI assistants, protected with OAuth. It follows the [2026-07-28 authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) of the Model Context Protocol (MCP).
 
-> **Status: planning.** The design is written, and nothing runs yet. This page describes what is going to be built. See the [plan](docs/plan.md).
+> **Status: early.** Keycloak starts with the `notes` realm. The MCP server, the client and the step-up login do not exist yet, so most of this page describes what is going to be built. See the [plan](docs/plan.md).
 
 ## What it shows
 
@@ -178,4 +178,30 @@ sequenceDiagram
 
 ## Running it
 
-There is nothing to run yet. Instructions arrive with the first working step.
+For now this starts only Keycloak. You need [Node.js 24](https://nodejs.org), [Docker](https://docs.docker.com/get-started/get-docker/) and OpenSSL 3.2 or newer, which comes with Git for Windows. Run these in the project folder.
+
+Create the local certificates and random passwords. They go into `.local/`, which git ignores:
+
+```powershell
+node scripts/setup-local.mjs
+```
+
+Start Keycloak:
+
+```powershell
+docker compose up -d
+```
+
+Check that it is ready and advertises what MCP needs:
+
+```powershell
+node scripts/check-keycloak.mjs
+```
+
+The admin console is at <https://localhost:8443/admin>. Your browser warns about the certificate because it was made on your own computer. The user name and password are in `.local/keycloak.env`.
+
+Stop Keycloak and delete its data. The next start loads the realm file again, so do this after changing `keycloak/notes-realm.json`:
+
+```powershell
+docker compose down
+```
