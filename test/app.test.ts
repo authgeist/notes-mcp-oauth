@@ -28,7 +28,8 @@ interface Answer { status: number; headers: IncomingHttpHeaders; text: string }
 function send(method: string, path: string, headers: OutgoingHttpHeaders = {}, body?: string): Promise<Answer> {
   return new Promise((resolve, reject) => {
     const { port } = server.address() as AddressInfo;
-    const req = request({ host: '127.0.0.1', port, method, path, headers: { host: 'localhost:3443', ...headers } }, (res) => {
+    // A new connection each time: a kept one may belong to an earlier test's server.
+    const req = request({ agent: false, host: '127.0.0.1', port, method, path, headers: { host: 'localhost:3443', ...headers } }, (res) => {
       let text = '';
       res.on('data', (chunk) => { text += chunk; });
       res.on('end', () => resolve({ status: res.statusCode!, headers: res.headers, text }));

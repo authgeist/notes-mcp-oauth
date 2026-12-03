@@ -236,6 +236,8 @@ To keep it running, use this instead, and stop it with Ctrl+C. Notes are kept in
 npm start
 ```
 
+On Windows with Node 24.15, the test run sometimes stops with `Worker exited unexpectedly`. Node itself crashes while the tests open many connections. It also happens with a bare Node program, without this project's code. Run the tests again if you see it.
+
 Stop the containers and delete Keycloak's data. The next start loads the realm file again, so do this after changing `keycloak/notes-realm.json`:
 
 ```powershell
