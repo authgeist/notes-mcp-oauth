@@ -1,11 +1,12 @@
-// Step 5 check: starts the real server over HTTPS next to the real Keycloak and
-// follows the discovery steps a client would. Nobody may get in yet.
+// Steps 5 and 6 check: starts the real server over HTTPS next to the real
+// Keycloak, follows the discovery steps a client would, and tries real tokens.
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
-import { check, finish, logIn, redeem } from './lib/login.mjs';
-import { ISSUER, RESOURCE } from './lib/local.mjs';
+import { check, finish, logIn, readToken, redeem, token } from './lib/login.mjs';
+import { ISSUER, RESOURCE, readSecrets } from './lib/local.mjs';
 
 const { port, origin } = new URL(RESOURCE);
 const server = spawn(process.execPath, [join(import.meta.dirname, '..', 'src', 'main.ts')], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -35,11 +36,58 @@ const login = await (await fetch(`${at.origin}/.well-known/oauth-authorization-s
 check('it leads to Keycloak, which confirms its own name', issuer === ISSUER && login.issuer === issuer, login.issuer);
 check('Keycloak knows the suggested permission', metadata.scopes_supported.every((s) => login.scopes_supported.includes(s)), login.scopes_supported);
 
-console.log('\nNobody gets in');
-const { access_token: real } = await redeem(await logIn());
-const withToken = await call({ authorization: `Bearer ${real}` });
-check('a real token from Keycloak is refused for now', real && withToken.status === 401, withToken.status);
-check('a call from a web page is refused', (await call({ origin: 'https://evil.example' })).status === 403, 'something else');
+console.log('\nReal tokens from Keycloak');
+const tokens = await redeem(await logIn({ scope: 'openid notes:read' }));
+const answer = async (bearer, headers) => {
+  if (!bearer) return 'no token to try';
+  const res = await call({ authorization: `Bearer ${bearer}`, ...headers });
+  return `${res.status} ${res.headers.get('www-authenticate')?.match(/error_description="([^"]*)"/)?.[1] ?? ''}`.trim();
+};
+const tries = async (name, bearer, expected, headers) => {
+  const got = await answer(bearer, headers);
+  check(name, got === expected, got);
+};
+// 404: it got past the token checks, and there are no tools behind them yet.
+await tries('the access token of a logged-in user passes', tokens.access_token, '404');
+await tries('but not when a web page sends it', tokens.access_token, '403', { origin: 'https://evil.example' });
+const [head, body, signature] = tokens.access_token.split('.');
+const changed = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, 'base64url')), scope: 'notes:read notes:delete' })).toString('base64url');
+await tries('with a permission added by hand it fails', `${head}.${changed}.${signature}`, '401 The token is not valid');
+await tries('the ID token fails', tokens.id_token, '401 The token is not valid');
+await tries('the refresh token fails', tokens.refresh_token, '401 The token is not valid');
+
+const { KC_BOOTSTRAP_ADMIN_USERNAME: username, KC_BOOTSTRAP_ADMIN_PASSWORD: password } = readSecrets();
+const admin = await (await fetch(`${at.origin}/realms/master/protocol/openid-connect/token`, {
+  method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username, password }),
+})).json();
+await tries("the Keycloak administrator's token, from another realm, fails", admin.access_token, '401 The token is not valid');
+
+// A program that gets a token by itself. Only an administrator can create one
+// with a secret, so this does it for a moment and removes it again.
+const robot = { client_id: `robot-${randomUUID()}`, client_secret: randomUUID() };
+const asAdmin = { authorization: `Bearer ${admin.access_token}`, 'content-type': 'application/json' };
+const created = await fetch(`${at.origin}/admin/realms/notes/clients`, {
+  method: 'POST',
+  headers: asAdmin,
+  body: JSON.stringify({
+    clientId: robot.client_id, secret: robot.client_secret, publicClient: false,
+    serviceAccountsEnabled: true, standardFlowEnabled: false,
+    defaultClientScopes: ['basic', 'acr'], optionalClientScopes: ['notes:delete'],
+    protocolMappers: [{
+      name: 'audience', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper',
+      config: { 'included.custom.audience': RESOURCE, 'access.token.claim': 'true' },
+    }],
+  }),
+});
+try {
+  const alone = await token({ grant_type: 'client_credentials', scope: 'notes:delete', ...robot });
+  const claims = await readToken(alone);
+  check('(a program can get a token for our server with notes:delete)',
+    claims.aud === RESOURCE && claims.scope === 'notes:delete', JSON.stringify(claims));
+  await tries('it fails, because nobody logged in', alone.access_token, '401 Nobody logged in for this token');
+} finally {
+  await fetch(created.headers.get('location'), { method: 'DELETE', headers: asAdmin });
+}
 
 console.log('\nOnly this computer, only HTTPS');
 const plain = await fetch(RESOURCE.replace('https', 'http')).then((r) => r.status, () => 'no answer');

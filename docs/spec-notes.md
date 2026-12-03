@@ -173,7 +173,7 @@ Run with `scripts/check-stepup.mjs` against 26.8.2:
 | --- | --- | --- |
 | [#52795][kc-52795]: a PKCE rule placed in the CIMD profile never runs | Codes could be issued without PKCE | Put PKCE in a separate policy, and test that a request without it fails |
 | [#55130][kc-55130]: a client document can name any realm scope | A client could attach scopes we did not intend for it | Keep the realm small, trust only listed domains, and require consent |
-| [#55106][kc-55106]: a client document can create a client with a service account | Tokens without a human behind them | Trust only listed domains, and reject service-account tokens in the server. They have no fresh second factor either |
+| [#55106][kc-55106]: a client document can create a client with a service account | Tokens without a human behind them | Trust only listed domains, and reject service-account tokens in the server. They have no `auth_time`, confirmed in step 6 |
 | [#55298][kc-55298]: an allowed resource stays on the client after it is removed from the allow list | Stale audiences | Recreate the local realm when the allow list changes |
 | [#53261][kc-53261]: refreshing an *offline* token widens its audience | The server could receive a token valid elsewhere too | Disable `offline_access`: the realm file declares it but gives it to nobody, because Keycloak creates its own version when it is missing. Accept only tokens with exactly one audience |
 | [#54392][kc-54392]: blocking of private addresses follows the newer drafts only in an open change | 26.8.2 relies on the trusted domain list against SSRF | Keep that list short. Expect a setting change when upgrading |

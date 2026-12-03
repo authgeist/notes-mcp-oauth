@@ -148,6 +148,18 @@ describe('even if the verifier accepts the token', () => {
     expect((await call({ authorization: 'Bearer good' })).status).toBe(401);
   });
 
+  test.each([[[]], [['openid']], [['notes:readx']]])('one with only the permissions %j gets 403 with the first one to ask for', async (scopes) => {
+    verifyAccessToken.mockResolvedValue({ ...info, scopes });
+    const answer = await call({ authorization: 'Bearer good' });
+    expect(answer.status).toBe(403);
+    expect(answer.headers['www-authenticate']).toMatch(/^Bearer error="insufficient_scope", .*scope="notes:read"$/);
+  });
+
+  test.each(['notes:write', 'notes:delete'])('%s alone is enough to pass the gate', async (scope) => {
+    verifyAccessToken.mockResolvedValue({ ...info, scopes: [scope] });
+    expect((await call({ authorization: 'Bearer good' })).status).toBe(404);
+  });
+
   test('a broken verifier gives no access and shows no details', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     verifyAccessToken.mockRejectedValue(new Error('secret detail'));

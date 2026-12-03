@@ -1,6 +1,6 @@
 import { OAuthError, OAuthErrorCode, verifyBearerToken, type OAuthTokenVerifier } from '@modelcontextprotocol/server';
 import type { RequestHandler, Response } from 'express';
-import { FIRST_SCOPE, RESOURCE } from '../config.ts';
+import { FIRST_SCOPE, RESOURCE, SCOPES } from '../config.ts';
 import { METADATA_URL } from './metadata.ts';
 
 // One token in the form RFC 6750 allows. Anything else in the header is refused.
@@ -13,7 +13,7 @@ export function requireToken(verifier: OAuthTokenVerifier): RequestHandler {
   return async (req, res, next) => {
     const headers = req.headersDistinct.authorization ?? [];
     if (!headers.some((header) => /^Bearer\b/i.test(header))) {
-      refuse(res); // no token at all: say where to get one, without an error
+      refuse(res, 401); // no token at all: say where to get one, without an error
       return;
     }
     try {
@@ -28,18 +28,22 @@ export function requireToken(verifier: OAuthTokenVerifier): RequestHandler {
     } catch (error) {
       // A broken verifier is our problem, not a bad token. Still no access.
       if (!(error instanceof OAuthError) || error.code !== OAuthErrorCode.InvalidToken) throw error;
-      refuse(res, error.message);
+      refuse(res, 401, 'invalid_token', error.message);
+      return;
+    }
+    if (!SCOPES.some((scope) => req.auth?.scopes.includes(scope))) {
+      refuse(res, 403, 'insufficient_scope', 'The token has no permission for notes');
       return;
     }
     next();
   };
 }
 
-function refuse(res: Response, problem?: string): void {
+function refuse(res: Response, status: number, error?: string, problem = ''): void {
   const parts = [`resource_metadata="${METADATA_URL}"`, `scope="${FIRST_SCOPE}"`];
-  if (problem) parts.unshift('error="invalid_token"', `error_description="${problem.replace(/[^\x20-\x7e]|["\\]/g, '')}"`);
-  res.status(401)
+  if (error) parts.unshift(`error="${error}"`, `error_description="${problem.replace(/[^\x20-\x7e]|["\\]/g, '')}"`);
+  res.status(status)
     .set('WWW-Authenticate', `Bearer ${parts.join(', ')}`)
     .set('Cache-Control', 'no-store')
-    .json({ error: problem ? 'invalid_token' : 'unauthorized' });
+    .json({ error: error ?? 'unauthorized' });
 }

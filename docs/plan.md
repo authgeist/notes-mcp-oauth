@@ -1,6 +1,6 @@
 # Project plan
 
-Status: **plan approved, steps 0 to 5 done**. Step 6 is next. The server runs, but refuses everyone.
+Status: **plan approved, steps 0 to 6 done**. Step 7 is next. The server accepts only genuine tokens made for it, but has no tools yet.
 
 The rules behind these choices, with links and MUST/SHOULD levels, are in [spec-notes.md](spec-notes.md).
 
@@ -87,10 +87,12 @@ On every request, in this order. Any failure means no access.
 2. The signature is valid, with a key from the configured Keycloak address and an allowed algorithm (`RS256`). Addresses inside the token are never followed.
 3. `iss` is exactly our realm.
 4. `aud` is exactly `https://localhost:3443/mcp`, and nothing else. The spec only asks that we are included. One audience is stricter, and means a token cannot also be used elsewhere.
-5. `exp` is present and in the future, and `nbf`, if present, has passed. Allowed clock difference: 5 seconds.
-6. It is an access token (`typ` claim `Bearer`), not an ID or refresh token, and it has a `sub`.
+5. `exp` is present and in the future, and `nbf`, if present, has passed. `nbf` allows a clock difference of 5 seconds. An expired token gets no extra time.
+6. It is an access token (`typ` claim `Bearer`), not an ID or refresh token. It names a user (`sub`) and a client (`azp`), and it has an `auth_time`. Step 6 showed that a program can get a token for our server without any person, and that `auth_time` is what such a token lacks.
 7. It has the scope for the tool named in the request **body**.
 8. For destructive tools: `acr` is `2`, `auth_time` is at most 5 minutes old, and `amr` contains `otp`. Step 3 showed that the first two are not enough (see below).
+
+If Keycloak's keys cannot be fetched, the answer is 500 and nobody gets in. It is not reported as a bad token, because that would make clients ask the user to log in again for nothing.
 
 Two choices made in step 5:
 
