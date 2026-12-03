@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+
+# Local secrets, keys and data: never committed
+.env
+.env.*
+!.env.example
+.local/
+*.pem
+*.key
+*.crt
+*.p12
+*.sqlite*
+
+.vscode/
+.claude/
