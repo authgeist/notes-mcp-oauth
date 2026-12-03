@@ -2,6 +2,7 @@ import { OAuthError, OAuthErrorCode, type AuthInfo, type OAuthTokenVerifier } fr
 import { errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import { ISSUER, RESOURCE } from '../config.ts';
 import type { Owner } from '../notes/store.ts';
+import type { Login } from './fresh-login.ts';
 
 // Problems with the token itself. Anything else, such as Keycloak not
 // answering, is not the token's fault and must not be reported as such.
@@ -27,17 +28,23 @@ export function createVerifier(keys: JWTVerifyGetKey): OAuthTokenVerifier {
 
       if (typeof claims.sub !== 'string' || !claims.sub) throw bad('The token names no user');
       // Missing in tokens that a program got by itself, without a person logging in.
-      if (!Number.isInteger(claims.auth_time)) throw bad('Nobody logged in for this token');
+      const authTime = claims.auth_time;
+      if (typeof authTime !== 'number' || !Number.isInteger(authTime)) throw bad('Nobody logged in for this token');
       if (typeof claims.azp !== 'string' || !claims.azp) throw bad('The token names no client');
 
       const owner: Owner = { issuer: ISSUER, subject: claims.sub };
+      const login: Login = {
+        acr: typeof claims.acr === 'string' ? claims.acr : '',
+        amr: Array.isArray(claims.amr) ? claims.amr : [],
+        authTime,
+      };
       return {
         token,
         clientId: claims.azp,
         scopes: typeof claims.scope === 'string' ? claims.scope.split(' ').filter(Boolean) : [],
         expiresAt: claims.exp!,
         resource: new URL(RESOURCE),
-        extra: { owner },
+        extra: { owner, login },
       };
     },
   };

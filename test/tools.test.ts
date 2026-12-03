@@ -1,9 +1,11 @@
+import { gzipSync } from 'node:zlib';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { OAuthError, OAuthErrorCode, type OAuthTokenVerifier } from '@modelcontextprotocol/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
+import type { Login } from '../src/auth/fresh-login.ts';
 import { createApp } from '../src/http/app.ts';
 import { createHandler } from '../src/mcp/handler.ts';
 import { TOOLS, type Tool } from '../src/mcp/tools.ts';
@@ -14,6 +16,11 @@ const VERSION = '2026-07-28';
 const METADATA_URL = 'https://localhost:3443/.well-known/oauth-protected-resource/mcp';
 const owner = (subject: string): Owner => ({ issuer: 'https://localhost:8443/realms/notes', subject });
 
+// How the user logged in. Tests about deleting change it.
+const now = () => Math.floor(Date.now() / 1000);
+const strong = (): Login => ({ acr: '2', amr: ['otp'], authTime: now() });
+let login: Login | undefined;
+
 // Stands in for Keycloak: the token "ana.read.write" is Ana's, with those
 // permissions. test/verifier.test.ts tests the real checks.
 const verifier: OAuthTokenVerifier = {
@@ -23,7 +30,7 @@ const verifier: OAuthTokenVerifier = {
     return {
       token, clientId: 'c', scopes: scopes.map((s) => `notes:${s}`),
       expiresAt: Date.now() / 1000 + 60, resource: new URL('https://localhost:3443/mcp'),
-      extra: { owner: owner(subject) },
+      extra: { owner: owner(subject), login },
     };
   },
 };
@@ -36,6 +43,7 @@ const start = (tools?: readonly Tool[]) => new Promise<void>((ready) => {
 });
 const stop = () => new Promise((done) => { server.closeAllConnections(); server.close(done); });
 beforeEach(async () => {
+  login = strong();
   log = vi.spyOn(console, 'error').mockImplementation(() => {});
   store = new SqliteNoteStore(':memory:');
   await start();
@@ -85,6 +93,7 @@ describe('permissions', () => {
   const NEEDS: Record<string, string> = {
     list_notes: 'read', search_notes: 'read', read_note: 'read',
     create_note: 'write', update_note: 'write', restore_note_version: 'write',
+    delete_note: 'delete', delete_all_notes: 'delete',
   };
   const COMBINATIONS = [
     ['read'], ['write'], ['delete'], ['read', 'write'], ['read', 'delete'], ['write', 'delete'], ['read', 'write', 'delete'],
@@ -102,6 +111,7 @@ describe('permissions', () => {
       const args = {
         list_notes: {}, search_notes: { text: 'plan' }, read_note: { id }, create_note: { title: 'New', body: '' },
         update_note: { id, body: 'three' }, restore_note_version: { id, version: 1 },
+        delete_note: { id }, delete_all_notes: {},
       }[name]!;
       const answer = await call(['ana', ...has].join('.'), name, args);
       if (has.includes(needs)) {
@@ -120,7 +130,7 @@ describe('permissions', () => {
     const tools = reply.result!.tools!;
     expect(tools.map((t) => t.name)).toEqual(Object.keys(NEEDS));
     for (const t of tools) {
-      expect(t.annotations).toMatchObject({ readOnlyHint: NEEDS[t.name] === 'read', destructiveHint: false });
+      expect(t.annotations).toMatchObject({ readOnlyHint: NEEDS[t.name] === 'read', destructiveHint: NEEDS[t.name] === 'delete' });
     }
   });
 
@@ -215,14 +225,116 @@ describe('using the tools', () => {
     expect(log).toHaveBeenCalledWith('The tool list_notes failed:', expect.objectContaining({ message: 'SQL secret detail' }));
   });
 
-  test.each(['delete_note', 'constructor', '__proto__', ''])('there is no tool "%s"', async (name) => {
+  test.each(['drop_notes', 'constructor', '__proto__', ''])('there is no tool "%s"', async (name) => {
     const { reply } = await call('ana.read.write.delete', name);
     expect(reply.result).toBeUndefined();
     expect(reply.error).toBeDefined();
   });
 });
 
+describe('deleting', () => {
+  let id: string;
+  beforeEach(() => {
+    ({ id } = store.create(owner('ana'), { title: 'Plan', body: 'one' }));
+    store.create(owner('ana'), { title: 'Other', body: '' });
+    store.create(owner('ben'), { title: 'Ben', body: '' });
+  });
+  const titles = (subject: string) => store.list(owner(subject)).map((n) => n.title);
+
+  test('with the permission and a fresh code, one note or all of them', async () => {
+    expect((await call('ana.delete', 'delete_note', { id })).reply.result?.structuredContent).toEqual({ deleted: 1 });
+    expect(titles('ana')).toEqual(['Other']);
+    expect((await call('ana.delete', 'delete_all_notes')).reply.result?.structuredContent).toEqual({ deleted: 1 });
+    expect(titles('ana')).toEqual([]);
+    expect(titles('ben')).toEqual(['Ben']);
+  });
+
+  test('another user cannot delete a note', async () => {
+    const { reply } = await call('ben.delete', 'delete_note', { id });
+    expect(reply.result).toMatchObject({ isError: true, content: [{ text: 'There is no note with that ID' }] });
+    expect(titles('ana')).toHaveLength(2);
+  });
+
+  const WEAK: [string, () => Login | undefined][] = [
+    ['a password only', () => ({ ...strong(), acr: '1', amr: [] })],
+    ['a code too long ago', () => ({ ...strong(), authTime: now() - 302 })],
+    ['acr 2 and a new time, but no new code', () => ({ ...strong(), amr: [] })],
+    ['a code, but a weak level', () => ({ ...strong(), acr: '1' })],
+    ['no acr', () => ({ ...strong(), acr: '' })],
+    ['a time in the future', () => ({ ...strong(), authTime: now() + 60 })],
+    ['no login details', () => undefined],
+  ];
+  describe.each(WEAK)('after %s', (_, how) => {
+    test.each(['delete_note', 'delete_all_notes'])('%s answers 401 and asks for a new login', async (name) => {
+      login = how();
+      const answer = await call('ana.read.write.delete', name, name === 'delete_note' ? { id } : {});
+      expect(answer.status).toBe(401);
+      expect(answer.challenge).toBe('Bearer error="insufficient_user_authentication", '
+        + 'error_description="Deleting needs a new login with a one-time code", acr_values="2", max_age="300", '
+        + `resource_metadata="${METADATA_URL}", scope="notes:delete"`);
+      expect(titles('ana')).toHaveLength(2);
+    });
+
+    test('a missing permission is still reported first, with 403', async () => {
+      login = how();
+      expect((await call('ana.read.write', 'delete_note', { id })).status).toBe(403);
+    });
+
+    test('reading and writing still work', async () => {
+      login = how();
+      expect((await call('ana.read', 'read_note', { id })).reply.result?.isError).toBeFalsy();
+      expect((await call('ana.write', 'update_note', { id, body: 'two' })).reply.result?.isError).toBeFalsy();
+    });
+  });
+
+  test('a code from almost 5 minutes ago still counts', async () => {
+    login = { ...strong(), authTime: now() - 290 };
+    expect((await call('ana.delete', 'delete_note', { id })).status).toBe(200);
+  });
+
+  test.each<[string, Record<string, string>]>([
+    ['naming a harmless tool in the headers', { 'mcp-name': 'list_notes' }],
+    ['calling the body something else', { 'content-type': 'text/plain' }],
+    ['an unusual JSON type', { 'content-type': 'application/json; charset=utf-8; x=y' }],
+  ])('a weak login does not get around it by %s', async (_, headers) => {
+    login = { ...strong(), amr: [] };
+    expect((await call('ana.delete', 'delete_all_notes', {}, headers)).status).toBe(401);
+    expect(titles('ana')).toHaveLength(2);
+  });
+
+  test('the tool itself refuses too, without the check in front of it', async () => {
+    const response = await createHandler(store).fetch(new Request('http://localhost/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': VERSION, 'mcp-method': 'tools/call', 'mcp-name': 'delete_all_notes' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+        name: 'delete_all_notes', arguments: {},
+        _meta: { 'io.modelcontextprotocol/protocolVersion': VERSION, 'io.modelcontextprotocol/clientInfo': { name: 't', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} },
+      } }),
+    }), { authInfo: {
+      token: 't', clientId: 'c', scopes: ['notes:delete'], expiresAt: now() + 60,
+      extra: { owner: owner('ana'), login: { ...strong(), amr: [] } },
+    } });
+    expect(await response.text()).toContain('Deleting needs a new login');
+    expect(titles('ana')).toHaveLength(2);
+  });
+});
+
 describe('the protocol', () => {
+  test('a compressed body is refused, because a small one can unpack into a huge one', async () => {
+    const response = await fetch(address(), {
+      method: 'POST',
+      headers: { authorization: 'Bearer ana.read', 'content-type': 'application/json', 'content-encoding': 'gzip' },
+      body: gzipSync('{}'),
+    });
+    expect(response.status).toBe(415);
+  });
+
+  test('a body that is not JSON is refused', async () => {
+    const response = await fetch(address(), { method: 'POST', headers: { authorization: 'Bearer ana.read', 'content-type': 'application/json' }, body: '{broken' });
+    expect(response.status).toBe(400);
+    expect(await response.text()).not.toContain('src');
+  });
+
   test('the official client works with it', async () => {
     const client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode: { pin: VERSION } } });
     await client.connect(new StreamableHTTPClientTransport(new URL(address()), {

@@ -1,14 +1,16 @@
-// Steps 5 to 7 check: starts the real server over HTTPS next to the real
+// Steps 5 to 8 check: starts the real server over HTTPS next to the real
 // Keycloak, follows the discovery steps a client would, tries real tokens and
-// uses the tools. The notes go into a temporary file.
+// uses the tools, deleting included. It also plays the demo user's authenticator
+// app, so it can take up to a minute. The notes go into a temporary file.
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check, finish, logIn, readToken, redeem, token } from './lib/login.mjs';
-import { ISSUER, RESOURCE, readSecrets } from './lib/local.mjs';
+import { Browser } from './lib/browser.mjs';
+import { check, finish, logIn, readToken, redeem, refresh, token } from './lib/login.mjs';
+import { CLIENT_ID, ISSUER, RESOURCE, readSecrets } from './lib/local.mjs';
 
 const { port, origin } = new URL(RESOURCE);
 const folder = mkdtempSync(join(tmpdir(), 'notes-check-'));
@@ -128,6 +130,31 @@ const made = await use(more.access_token, 'create_note', note);
 check('with both permissions it works', made.status === 200 && made.result?.created, JSON.stringify(made));
 const seen = await use(tokens.access_token, 'read_note', { id: made.result?.created.id });
 check('the same user can read the note with the first token', seen.result?.note.body === 'Hello', JSON.stringify(seen));
+
+console.log('\nDeleting needs a new one-time code');
+const id = made.result?.created.id;
+const count = async () => (await use(tokens.access_token, 'list_notes', {})).result?.notes.length;
+const noDelete = await use(more.access_token, 'delete_note', { id });
+check('deleting with read and write gets 403, naming notes:delete',
+  noDelete.status === 403 && /[ ,]scope="notes:delete"/.test(noDelete.challenge), `${noDelete.status} ${noDelete.challenge}`);
+const browser = new Browser(); // one browser, so both logins below share a session
+const withCode = await logIn({ scope: 'notes:read notes:delete' }, browser);
+check('Keycloak asks for the password and a code', withCode.steps.includes('password') && withCode.steps.includes('code'), withCode.steps);
+const strong = await redeem(withCode);
+const gone = await use(strong.access_token, 'delete_note', { id });
+check('then deleting works', gone.status === 200 && gone.result?.deleted === 1, JSON.stringify(gone));
+check('and the note is gone', await count() === 0, await count());
+
+// Another client logs in with only the password. Keycloak then gives the first
+// client a token that looks like a new strong login, except for amr.
+await use(more.access_token, 'create_note', note);
+await logIn({ client_id: CLIENT_ID.replace('client.json', 'second-client.json'), prompt: 'login' }, browser);
+const misleading = await refresh(strong);
+const weak = await use(misleading.access_token, 'delete_all_notes', {});
+check('a token that only looks fresh gets 401, asking for a new login',
+  weak.status === 401 && ['error="insufficient_user_authentication"', 'acr_values="2"', 'max_age="300"'].every((p) => weak.challenge?.includes(p)),
+  `${weak.status} ${weak.challenge}`);
+check('and nothing was deleted', await count() === 1, await count());
 
 console.log('\nOnly this computer, only HTTPS');
 const plain = await fetch(RESOURCE.replace('https', 'http')).then((r) => r.status, () => 'no answer');

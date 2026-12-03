@@ -3,6 +3,7 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import type { McpHttpHandler, OAuthTokenVerifier } from '@modelcontextprotocol/server';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import { RESOURCE } from '../config.ts';
+import { requireFreshLogin } from './require-fresh-login.ts';
 import { requireToken } from './require-token.ts';
 import { METADATA_PATH, metadata } from './metadata.ts';
 
@@ -31,8 +32,19 @@ export function createApp(verifier: OAuthTokenVerifier, mcp: McpHttpHandler): Ex
   // Request bodies are read only after this point.
   app.use(resource.pathname, requireToken(verifier));
 
-  const handle = toNodeHandler(mcp, { maxRequestBodySize: MAX_REQUEST, onerror: (error) => console.error(error) });
-  app.all(resource.pathname, (req, res) => handle(req, res));
+  // Read here, whatever type it claims to be, and passed on already parsed. So
+  // the login check and the SDK cannot see two different requests.
+  app.use(resource.pathname, express.json({ limit: MAX_REQUEST, type: () => true, inflate: false }));
+  app.use(resource.pathname, requireFreshLogin);
+
+  const handle = toNodeHandler(mcp, { onerror: (error) => console.error(error) });
+  app.all(resource.pathname, (req, res) => handle(req, res, req.body));
+
+  // A body that is too large or not JSON.
+  app.use(((error, _req, res, next) => {
+    if (!(error.status >= 400 && error.status < 500)) return next(error);
+    res.status(error.status).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'The request could not be read' } });
+  }) satisfies ErrorRequestHandler);
 
   // Without this, Express shows the visitor internal details of an error.
   app.use(((error, _req, res, _next) => {

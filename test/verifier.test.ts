@@ -26,7 +26,7 @@ const now = () => Math.floor(Date.now() / 1000);
 // The claims Keycloak really sends, seen with `check-login.mjs --show-token`.
 const goodClaims = (): JWTPayload => ({
   iss: ISSUER, aud: RESOURCE, sub: 'user-1', typ: 'Bearer', azp: 'https://client.notes.test:9443/client.json',
-  scope: 'notes:read notes:write', acr: '1', iat: now(), auth_time: now(), exp: now() + 300,
+  scope: 'notes:read notes:write', acr: '2', amr: ['otp'], iat: now(), auth_time: now(), exp: now() + 300,
 });
 type Claims = Record<string, unknown>;
 interface Changes { claims?: Claims; header?: Partial<JWTHeaderParameters>; key?: CryptoKey | Uint8Array }
@@ -51,7 +51,10 @@ describe('a good token', () => {
       scopes: ['notes:read', 'notes:write'],
       expiresAt: expect.any(Number),
       resource: new URL(RESOURCE),
-      extra: { owner: { issuer: ISSUER, subject: 'user-1' } },
+      extra: {
+        owner: { issuer: ISSUER, subject: 'user-1' },
+        login: { acr: '2', amr: ['otp'], authTime: expect.any(Number) },
+      },
     });
   });
 
@@ -59,6 +62,14 @@ describe('a good token', () => {
     const info = await verifier.verifyAccessToken(await sign({ claims: { aud: [RESOURCE], scope: undefined } }));
     expect(info.scopes).toEqual([]);
   });
+});
+
+test.each<[string, Claims]>([
+  ['missing', { acr: undefined, amr: undefined }],
+  ['of the wrong type', { acr: 2, amr: 'otp' }],
+])('login details that are %s count as a weak login', async (_, claims) => {
+  const { extra } = await verifier.verifyAccessToken(await sign({ claims }));
+  expect(extra?.login).toMatchObject({ acr: '', amr: [] });
 });
 
 describe('forged', () => {

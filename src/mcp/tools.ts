@@ -14,6 +14,9 @@ export interface Tool {
   run: (store: NoteStore, owner: Owner, input: never) => Record<string, unknown>;
 }
 
+// These cannot be undone, so they also need a new login with a one-time code.
+export const isDestructive = ({ scope }: Tool) => scope === 'notes:delete';
+
 // Lets TypeScript work out the type of `input` in `run` from the schema.
 const tool = <Input extends z.ZodObject>(
   definition: Omit<Tool, 'input' | 'run'> & {
@@ -74,6 +77,25 @@ export const TOOLS: readonly Tool[] = [
     description: 'Bring back an earlier version of a note. The current one is kept too, so this can be undone.',
     input: z.strictObject({ id, version: z.int().positive() }),
     run: (store, owner, input) => ({ restored: summary(store.restore(owner, input.id, input.version)) }),
+  }),
+  tool({
+    name: 'delete_note',
+    scope: 'notes:delete',
+    readOnly: false,
+    description: 'Permanently delete a note and its earlier versions. This cannot be undone.',
+    input: z.strictObject({ id }),
+    run: (store, owner, input) => {
+      store.delete(owner, input.id);
+      return { deleted: 1 };
+    },
+  }),
+  tool({
+    name: 'delete_all_notes',
+    scope: 'notes:delete',
+    readOnly: false,
+    description: 'Permanently delete all of the user\'s notes and their earlier versions. This cannot be undone.',
+    input: z.strictObject({}),
+    run: (store, owner) => ({ deleted: store.deleteAll(owner) }),
   }),
 ];
 

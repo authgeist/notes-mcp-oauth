@@ -40,10 +40,15 @@ export function requireToken(verifier: OAuthTokenVerifier): RequestHandler {
 }
 
 function refuse(res: Response, status: number, error?: string, problem = ''): void {
-  const parts = [`resource_metadata="${METADATA_URL}"`, `scope="${FIRST_SCOPE}"`];
-  if (error) parts.unshift(`error="${error}"`, `error_description="${problem.replace(/[^\x20-\x7e]|["\\]/g, '')}"`);
+  challenge(res, status, error ? { error, error_description: problem } : {}, FIRST_SCOPE);
+}
+
+// Every refusal says which permission to ask for and where to log in.
+export function challenge(res: Response, status: number, details: Record<string, string>, scope: string): void {
+  const header = Object.entries({ ...details, resource_metadata: METADATA_URL, scope })
+    .map(([name, value]) => `${name}="${value.replace(/[^\x20-\x7e]|["\\]/g, '')}"`);
   res.status(status)
-    .set('WWW-Authenticate', `Bearer ${parts.join(', ')}`)
+    .set('WWW-Authenticate', `Bearer ${header.join(', ')}`)
     .set('Cache-Control', 'no-store')
-    .json({ error: error ?? 'unauthorized' });
+    .json({ error: details.error ?? 'unauthorized' });
 }

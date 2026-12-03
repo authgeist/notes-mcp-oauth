@@ -1,6 +1,6 @@
 # Project plan
 
-Status: **plan approved, steps 0 to 7 done**. Step 8 is next. The reading and writing tools work, each with its own permission.
+Status: **plan approved, steps 0 to 8 done**. Step 9 is next. All tools work, each with its own permission, and deleting needs a new one-time code.
 
 The rules behind these choices, with links and MUST/SHOULD levels, are in [spec-notes.md](spec-notes.md).
 
@@ -109,6 +109,8 @@ MCP's own step-up only adds a scope. That proves the client asked for more, not 
 | A strong or recent enough login | `401`, `error="insufficient_user_authentication"`, `acr_values="2"`, `max_age="300"`, `scope="notes:delete"` (RFC 9470) |
 
 In Keycloak, requesting `notes:delete` always triggers a login flow that asks for the password and a one-time code (OTP), even if the user is already logged in. A client that understands only the first answer still goes through the second factor. A client that understands RFC 9470 can also react to the second answer.
+
+The server checks the login in two places. A check in front of the tools sends the second answer, because the MCP SDK cannot. The delete tools then check again themselves, so a mistake in the first check cannot delete anything.
 
 After step-up the user can delete for up to 5 minutes. Then the server asks again, even if the client refreshed its token, because refreshing does not count as logging in. A token refreshed more than 2 minutes after the code no longer has `otp` in `amr`, so a client that refreshes early is asked again sooner.
 
