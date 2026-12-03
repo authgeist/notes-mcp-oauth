@@ -4,13 +4,23 @@
   "private": true,
   "description": "A personal notes MCP server protected with OAuth",
   "type": "module",
-  "engines": { "node": ">=24.15" },
+  "engines": {
+    "node": ">=24.15"
+  },
   "scripts": {
+    "start": "node src/main.ts",
     "test": "tsc && vitest run"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/express": "5.0.6",
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/express": "2.0.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "express": "5.3.0"
   }
 }

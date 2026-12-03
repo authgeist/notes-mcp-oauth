@@ -1,6 +1,6 @@
 // Creates everything that must never be committed, inside .local/:
-//   - a throwaway certificate authority (CA) and certificates for Keycloak and
-//     for the server that hosts the client metadata document
+//   - a throwaway certificate authority (CA) and certificates for Keycloak, for
+//     the MCP server and for the server that hosts the client metadata document
 //   - random passwords for the Keycloak admin and the demo user, and the secret
 //     behind the demo user's one-time codes
 // Safe to run again: existing files are kept. Use --force to replace them.
@@ -37,13 +37,14 @@ if (existsSync(ca.key) && existsSync(ca.crt)) {
   ]);
   console.log('created  local CA');
   // Certificates signed by an older CA would no longer be valid.
-  for (const name of ['keycloak', 'client']) {
+  for (const name of ['keycloak', 'client', 'mcp']) {
     for (const ext of ['key', 'crt']) rmSync(join(certs, `${name}.${ext}`), { force: true });
   }
 }
 
 issue('keycloak', 'DNS:localhost,IP:127.0.0.1');
 issue('client', 'DNS:client.notes.test');
+issue('mcp', 'DNS:localhost');
 
 const secret = () => randomBytes(18).toString('base64url');
 const wanted = {

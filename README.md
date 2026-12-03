@@ -2,7 +2,7 @@
 
 A personal notes server for AI assistants, protected with OAuth. It follows the [2026-07-28 authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) of the Model Context Protocol (MCP).
 
-> **Status: early.** The Keycloak side works: login with a client metadata document, tokens only for this server, and a one-time code before deleting. The notes storage works too. The MCP server and the client do not exist yet, so most of this page describes what is going to be built. See the [plan](docs/plan.md).
+> **Status: early.** The Keycloak side works: login with a client metadata document, tokens only for this server, and a one-time code before deleting. The notes storage works too. The MCP server runs and tells clients where to log in, but it does not accept any token yet. The client does not exist yet, so most of this page describes what is going to be built. See the [plan](docs/plan.md).
 
 ## What it shows
 
@@ -169,6 +169,7 @@ sequenceDiagram
 - **Two Keycloak features used here are experimental:** Client ID Metadata Documents and resource indicators. Keycloak says they may change in breaking ways, so the version is pinned to 26.8.2. This is a learning project, not a production template.
 - The CIMD standard is still a draft.
 - Keycloak's consent page does not show the address the user is sent back to. The MCP specification requires that, so this rule is not met yet.
+- MCP clients that run inside a web page cannot connect. The server refuses all requests made by web pages.
 - A stolen access token works until it expires, after at most 5 minutes.
 - Step-up shows that the user was present recently. It does not confirm each single deletion.
 
@@ -179,7 +180,7 @@ sequenceDiagram
 
 ## Running it
 
-For now this starts Keycloak and a small web server for the client metadata document. You need [Node.js 24](https://nodejs.org), [Docker](https://docs.docker.com/get-started/get-docker/) and OpenSSL 3.2 or newer, which comes with Git for Windows. Run these in the project folder.
+This starts Keycloak, a small web server for the client metadata document, and the MCP server. You need [Node.js 24](https://nodejs.org), [Docker](https://docs.docker.com/get-started/get-docker/) and OpenSSL 3.2 or newer, which comes with Git for Windows. Run these in the project folder.
 
 Create the local certificates, random passwords and the secret for the demo user's one-time codes. They go into `.local/`, which git ignores. Running it again only adds what is missing:
 
@@ -213,7 +214,7 @@ node scripts/check-stepup.mjs
 
 The admin console is at <https://localhost:8443/admin>. Your browser warns about the certificate because it was made on your own computer. The user name and password are in `.local/keycloak.env`.
 
-Install the development tools and run the tests. They do not need Docker:
+Install the packages and run the tests. They do not need Docker:
 
 ```powershell
 npm ci
@@ -223,7 +224,19 @@ npm ci
 npm test
 ```
 
-Stop everything and delete Keycloak's data. The next start loads the realm file again, so do this after changing `keycloak/notes-realm.json`:
+Start the MCP server next to the real Keycloak, check it, and stop it again:
+
+```powershell
+node scripts/check-server.mjs
+```
+
+To keep it running, use this instead, and stop it with Ctrl+C:
+
+```powershell
+npm start
+```
+
+Stop the containers and delete Keycloak's data. The next start loads the realm file again, so do this after changing `keycloak/notes-realm.json`:
 
 ```powershell
 docker compose down

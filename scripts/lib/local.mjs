@@ -5,8 +5,7 @@ import tls from 'node:tls';
 
 const local = join(import.meta.dirname, '..', '..', '.local');
 
-export const ISSUER = 'https://localhost:8443/realms/notes';
-export const RESOURCE = 'https://localhost:3443/mcp';
+export { ISSUER, RESOURCE } from '../../src/config.ts';
 export const CLIENT_ID = 'https://client.notes.test:9443/client.json';
 
 // Trust only our own CA, and only inside this process.

@@ -1,6 +1,6 @@
 # Project plan
 
-Status: **plan approved, steps 0 to 4 done**. Step 5 is next. The notes storage exists, but no server uses it yet.
+Status: **plan approved, steps 0 to 5 done**. Step 6 is next. The server runs, but refuses everyone.
 
 The rules behind these choices, with links and MUST/SHOULD levels, are in [spec-notes.md](spec-notes.md).
 
@@ -37,7 +37,7 @@ Build a small personal notes server for AI assistants that shows, end to end, ho
 | Part | Choice | Why |
 | --- | --- | --- |
 | Language | TypeScript on Node.js 24 | The official MCP TypeScript SDK v2 implements the 2026-07-28 spec, for both server and client |
-| MCP | `@modelcontextprotocol/server`, `/client`, `/express`, `/node` | Official packages. They already cover protocol details, metadata routes and 403 scope challenges |
+| MCP | `@modelcontextprotocol/server`, `/client`, `/express`, `/node` | Official packages. They already cover protocol details, `Host` and `Origin` checks and 403 scope challenges. The 401 answer is our own, see below |
 | Token checks | `jose` | A well-known JWT library. No cryptography of our own |
 | Storage | `node:sqlite` | Built into Node, so nothing to compile on Windows. It is a release candidate in Node 24, and sits behind a small interface |
 | Authorization server | Keycloak 26.8.2 in Docker, version pinned | First release line where CIMD and resource indicators work together |
@@ -91,6 +91,11 @@ On every request, in this order. Any failure means no access.
 6. It is an access token (`typ` claim `Bearer`), not an ID or refresh token, and it has a `sub`.
 7. It has the scope for the tool named in the request **body**.
 8. For destructive tools: `acr` is `2`, `auth_time` is at most 5 minutes old, and `amr` contains `otp`. Step 3 showed that the first two are not enough (see below).
+
+Two choices made in step 5:
+
+- **Our own 401 answer.** The SDK's version can suggest `notes:read` to a new client only by also demanding it on every request. That would lock out a token with only `notes:write`. Ours also leaves out the error when no token was sent, as RFC 6750 asks.
+- **No web pages.** Every request to `/mcp` with an `Origin` header is refused, even from `localhost`. So MCP clients that run inside a browser page cannot use this server.
 
 ## How step-up works
 
