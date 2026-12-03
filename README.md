@@ -2,7 +2,9 @@
 
 A personal notes server for AI assistants, protected with OAuth. It follows the [2026-07-28 authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) of the Model Context Protocol (MCP).
 
-> **Status: it works, with final tests to come.** Keycloak, the MCP server and a demo client run together on one computer: the client discovers where to log in, uses the tools, and asks for a one-time code before deleting. One command for all checks and a last review of this page are still missing. See the [plan](docs/plan.md).
+It runs on one computer and has three parts: the MCP server, [Keycloak](https://www.keycloak.org) for the logins, and a small demo client that shows each step. It is a learning project, not a production template.
+
+[Run it](#running-it) | [How it works](#flows) | [Known limits](#known-limits) | [Threats and design](docs/plan.md)
 
 ## What it shows
 
@@ -166,7 +168,7 @@ sequenceDiagram
 
 ## Known limits
 
-- **Two Keycloak features used here are experimental:** Client ID Metadata Documents and resource indicators. Keycloak says they may change in breaking ways, so the version is pinned to 26.8.2. This is a learning project, not a production template.
+- **Two Keycloak features used here are experimental:** Client ID Metadata Documents and resource indicators. Keycloak says they may change in breaking ways, so the version is pinned to 26.8.2.
 - The CIMD standard is still a draft.
 - Keycloak asks for consent once and then remembers it. After that, another program on the same computer could pretend to be the demo client and read or write notes. It could not delete them.
 - Keycloak's consent page does not show the address the user is sent back to. The MCP specification requires that, so this rule is not met yet.
@@ -174,14 +176,15 @@ sequenceDiagram
 - A stolen access token works until it expires, after at most 5 minutes.
 - Step-up shows that the user was present recently. It does not confirm each single deletion.
 
-## Documents
-
-- [Project plan](docs/plan.md): scope, tools, threats and build steps
-- [Spec and Keycloak notes](docs/spec-notes.md): what is a MUST, what is a SHOULD, and what Keycloak supports
-
 ## Running it
 
-This starts Keycloak, a small web server for the client metadata document, and the MCP server. You need [Node.js 24](https://nodejs.org), [Docker](https://docs.docker.com/get-started/get-docker/) and OpenSSL 3.2 or newer, which comes with Git for Windows. Run these in the project folder.
+You need [Node.js 24](https://nodejs.org) (24.15 or newer), [Docker](https://docs.docker.com/get-started/get-docker/) and OpenSSL 3.2 or newer, which comes with Git for Windows. It has been tried on Windows only. Run the commands in the project folder.
+
+Install the packages:
+
+```powershell
+npm ci
+```
 
 Create the local certificates, random passwords and the secret for the demo user's one-time codes. They go into `.local/`, which git ignores. Running it again only adds what is missing:
 
@@ -189,52 +192,16 @@ Create the local certificates, random passwords and the secret for the demo user
 node scripts/setup-local.mjs
 ```
 
-Start both containers:
+Start Keycloak and the small web server for the client metadata document. The first time, this downloads them:
 
 ```powershell
 docker compose up -d
 ```
 
-Check that it is ready and advertises what MCP needs:
+Run all the tests and checks. This waits until Keycloak is ready, and takes a few minutes, mostly waiting for new one-time codes:
 
 ```powershell
-node scripts/check-keycloak.mjs
-```
-
-Log in as the demo user, look at the token, and try requests that must be refused. The script fills in Keycloak's login pages by itself:
-
-```powershell
-node scripts/check-login.mjs --show-token
-```
-
-Check that deleting needs a new one-time code. The script also plays the demo user's authenticator app, so it can take up to a minute:
-
-```powershell
-node scripts/check-stepup.mjs
-```
-
-The admin console is at <https://localhost:8443/admin>. Your browser warns about the certificate because it was made on your own computer. The user name and password are in `.local/keycloak.env`.
-
-Install the packages and run the tests. They do not need Docker:
-
-```powershell
-npm ci
-```
-
-```powershell
-npm test
-```
-
-Start the MCP server next to the real Keycloak, try real and misused tokens and all the tools, and stop it again. It deletes a note with a real one-time code, so it can take up to a minute. The notes it makes go into a temporary file:
-
-```powershell
-node scripts/check-server.mjs
-```
-
-Do the same with the demo client. The script plays the user with a browser, so this needs no clicking. It can take up to two minutes:
-
-```powershell
-node scripts/check-client.mjs
+npm run check
 ```
 
 ### Try the demo yourself
@@ -257,14 +224,39 @@ In a third terminal, show the demo user's name, password and a one-time code. Ru
 node scripts/demo-user.mjs
 ```
 
-Your browser warns about the login page's certificate because it was made on your own computer.
+Your browser warns about the login page's certificate because it was made on your own computer. The same is true for Keycloak's admin console at <https://localhost:8443/admin>. Its user name and password are in `.local/keycloak.env`.
 
-### Other notes
+### Stop it
 
-On Windows with Node 24.15, the test run sometimes stops with `Worker exited unexpectedly`. Node itself crashes while the tests open many connections. It also happens with a bare Node program, without this project's code. Run the tests again if you see it.
-
-Stop the containers and delete Keycloak's data. The next start loads the realm file again, so do this after changing `keycloak/notes-realm.json`:
+This stops the containers and deletes Keycloak's data. Do it also after changing `keycloak/notes-realm.json`, because the file is only read at the first start:
 
 ```powershell
 docker compose down
 ```
+
+## How it is tested
+
+`npm run check` runs everything below, and stops at the first failure. The MCP server must not be running at the same time, because the checks start their own, with a temporary notes file.
+
+| Part | What it does | Needs Keycloak |
+| --- | --- | --- |
+| `npm test` | Checks types and runs the tests of the storage, token checks, tools and client, with locally made tokens | No |
+| `scripts/check-keycloak.mjs` | Keycloak advertises what MCP needs | Yes |
+| `scripts/check-login.mjs` | Logs in through Keycloak's real pages. Wrong clients, addresses, audiences and stolen codes are refused. With `--show-token` it prints what is in the token | Yes |
+| `scripts/check-stepup.mjs` | Deleting always needs a new one-time code, and ways around it fail | Yes |
+| `scripts/check-server.mjs` | Real and misused tokens at the real server, and all the permissions | Yes |
+| `scripts/check-client.mjs` | The demo client from start to finish, with a script as the user | Yes |
+| `scripts/check-attacks.mjs` | A genuine token for another service, another user, client IDs that point inside the network, and tokens in the log | Yes |
+
+On Windows with Node 24.15, `npm test` sometimes stops with `Worker exited unexpectedly`. Node itself crashes while the tests open many connections. It also happens with a bare Node program, without this project's code. Run the tests again if you see it. `npm run check` does that once by itself.
+
+## Where things are
+
+| Folder | Content |
+| --- | --- |
+| `src/` | The MCP server. `auth/` checks tokens and logins, `http/` answers requests, `mcp/` has the tools, `notes/` the storage |
+| `client/` | The demo client. `login.ts` has all the login decisions |
+| `keycloak/` | The Keycloak configuration: permissions, login steps and client rules |
+| `client-document/` | The client metadata document, and two others for tests |
+| `scripts/` | Setup and checks |
+| `docs/` | The [project plan](docs/plan.md) with threats and decisions, and the [spec and Keycloak notes](docs/spec-notes.md): what is a MUST, what is a SHOULD, and what Keycloak supports |

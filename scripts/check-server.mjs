@@ -5,37 +5,15 @@
 import { randomUUID } from 'node:crypto';
 import { connect } from 'node:net';
 import { networkInterfaces } from 'node:os';
+import { adminToken, audience, withTemporary } from './lib/admin.mjs';
 import { Browser } from './lib/browser.mjs';
 import { check, finish, logIn, readToken, redeem, refresh, token } from './lib/login.mjs';
-import { CLIENT_ID, ISSUER, RESOURCE, readSecrets } from './lib/local.mjs';
+import { CLIENT_ID, ISSUER, RESOURCE } from './lib/local.mjs';
+import { answer, call, use } from './lib/mcp.mjs';
 import { startServer } from './lib/server.mjs';
 
 const { port, origin } = new URL(RESOURCE);
 const stop = await startServer();
-
-const VERSION = '2026-07-28';
-const call = (headers, method = 'tools/list', params = {}) => fetch(RESOURCE, {
-  method: 'POST',
-  headers: {
-    'content-type': 'application/json',
-    accept: 'application/json, text/event-stream',
-    'mcp-protocol-version': VERSION,
-    'mcp-method': method,
-    ...(params.name && { 'mcp-name': params.name }),
-    ...headers,
-  },
-  body: JSON.stringify({
-    jsonrpc: '2.0', id: 1, method,
-    params: {
-      ...params,
-      _meta: {
-        'io.modelcontextprotocol/protocolVersion': VERSION,
-        'io.modelcontextprotocol/clientInfo': { name: 'check-server', version: '1' },
-        'io.modelcontextprotocol/clientCapabilities': {},
-      },
-    },
-  }),
-});
 
 console.log('Discovery, knowing only the server address');
 const refusal = await call();
@@ -53,11 +31,6 @@ check('Keycloak knows the suggested permission', metadata.scopes_supported.every
 
 console.log('\nReal tokens from Keycloak');
 const tokens = await redeem(await logIn({ scope: 'openid notes:read' }));
-const answer = async (bearer, headers) => {
-  if (!bearer) return 'no token to try';
-  const res = await call({ authorization: `Bearer ${bearer}`, ...headers });
-  return `${res.status} ${res.headers.get('www-authenticate')?.match(/error_description="([^"]*)"/)?.[1] ?? ''}`.trim();
-};
 const tries = async (name, bearer, expected, headers) => {
   const got = await answer(bearer, headers);
   check(name, got === expected, got);
@@ -70,44 +43,25 @@ await tries('with a permission added by hand it fails', `${head}.${changed}.${si
 await tries('the ID token fails', tokens.id_token, '401 The token is not valid');
 await tries('the refresh token fails', tokens.refresh_token, '401 The token is not valid');
 
-const { KC_BOOTSTRAP_ADMIN_USERNAME: username, KC_BOOTSTRAP_ADMIN_PASSWORD: password } = readSecrets();
-const admin = await (await fetch(`${at.origin}/realms/master/protocol/openid-connect/token`, {
-  method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username, password }),
-})).json();
-await tries("the Keycloak administrator's token, from another realm, fails", admin.access_token, '401 The token is not valid');
+await tries("the Keycloak administrator's token, from another realm, fails", await adminToken(), '401 The token is not valid');
 
 // A program that gets a token by itself. Only an administrator can create one
 // with a secret, so this does it for a moment and removes it again.
 const robot = { client_id: `robot-${randomUUID()}`, client_secret: randomUUID() };
-const asAdmin = { authorization: `Bearer ${admin.access_token}`, 'content-type': 'application/json' };
-const created = await fetch(`${at.origin}/admin/realms/notes/clients`, {
-  method: 'POST',
-  headers: asAdmin,
-  body: JSON.stringify({
-    clientId: robot.client_id, secret: robot.client_secret, publicClient: false,
-    serviceAccountsEnabled: true, standardFlowEnabled: false,
-    defaultClientScopes: ['basic', 'acr'], optionalClientScopes: ['notes:delete'],
-    protocolMappers: [{
-      name: 'audience', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper',
-      config: { 'included.custom.audience': RESOURCE, 'access.token.claim': 'true' },
-    }],
-  }),
-});
-try {
+await withTemporary('clients', {
+  clientId: robot.client_id, secret: robot.client_secret, publicClient: false,
+  serviceAccountsEnabled: true, standardFlowEnabled: false,
+  defaultClientScopes: ['basic', 'acr'], optionalClientScopes: ['notes:delete'],
+  protocolMappers: [audience(RESOURCE)],
+}, async () => {
   const alone = await token({ grant_type: 'client_credentials', scope: 'notes:delete', ...robot });
   const claims = await readToken(alone);
   check('(a program can get a token for our server with notes:delete)',
     claims.aud === RESOURCE && claims.scope === 'notes:delete', JSON.stringify(claims));
   await tries('it fails, because nobody logged in', alone.access_token, '401 Nobody logged in for this token');
-} finally {
-  await fetch(created.headers.get('location'), { method: 'DELETE', headers: asAdmin });
-}
+});
 
 console.log('\nEach tool needs its permission');
-const use = async (bearer, name, args) => {
-  const res = await call({ authorization: `Bearer ${bearer}` }, 'tools/call', { name, arguments: args });
-  return { status: res.status, challenge: res.headers.get('www-authenticate'), result: (await res.json()).result?.structuredContent };
-};
 const note = { title: 'From the check', body: 'Hello' };
 const denied = await use(tokens.access_token, 'create_note', note);
 check('creating with only notes:read gets 403', denied.status === 403, denied.status);

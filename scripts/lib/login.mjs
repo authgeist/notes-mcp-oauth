@@ -2,10 +2,11 @@
 import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto';
 import { Browser } from './browser.mjs';
 import { CLIENT_ID, RESOURCE, readSecrets, trustLocalCa } from './local.mjs';
-import { nextCode } from './otp.mjs';
+import { codeAt, nextCode } from './otp.mjs';
 
 trustLocalCa();
 const secrets = readSecrets();
+const DEMO = { username: 'demo', password: secrets.NOTES_DEMO_PASSWORD };
 // The document registers http://127.0.0.1/callback without a port.
 // A desktop client listens on whichever port is free, so any port must work.
 const REDIRECT = 'http://127.0.0.1:53682/callback';
@@ -59,7 +60,7 @@ export function pageKind(page) {
 
 // Plays the user: answers Keycloak's pages until it returns to the client.
 // `steps` lists the pages the user had to go through.
-export async function answerPages(url, browser, code) {
+export async function answerPages(url, browser, { code, user = DEMO } = {}) {
   const steps = [];
   let consent = '';
   let page = await browser.open(url);
@@ -67,8 +68,13 @@ export async function answerPages(url, browser, code) {
     const kind = pageKind(page);
     if (steps.includes(kind)) throw new Error(`Keycloak showed the ${kind} page twice`);
     const answer = {
-      password: () => ({ username: 'demo', password: secrets.NOTES_DEMO_PASSWORD }),
+      password: () => user,
       code: async () => ({ otp: code ?? await nextCode(secrets.NOTES_DEMO_OTP_SECRET) }),
+      // The first login of a new user. The page holds the secret for the codes.
+      'new device': () => {
+        const secret = page.html.match(/name="totpSecret" value="([^"]+)"/)[1];
+        return { totpSecret: secret, totp: codeAt(secret, Math.floor(Date.now() / 30_000)), userLabel: 'check' };
+      },
       consent: () => ({ accept: 'Yes' }),
     }[kind];
     if (!answer) throw new Error(`Login did not finish: ${describe(page)}`);
@@ -79,9 +85,9 @@ export async function answerPages(url, browser, code) {
   return { leftTo: page.leftTo, steps, consent };
 }
 
-export async function logIn(changes, browser = new Browser(), { code } = {}) {
+export async function logIn(changes, browser = new Browser(), who = {}) {
   const request = authorizationRequest(changes);
-  const { leftTo, steps, consent } = await answerPages(request.url, browser, code);
+  const { leftTo, steps, consent } = await answerPages(request.url, browser, who);
   return { ...request, browser, steps, consent, callback: leftTo, code: leftTo.searchParams.get('code') };
 }
 

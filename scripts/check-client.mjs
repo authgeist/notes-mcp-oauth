@@ -14,7 +14,8 @@ const visits = []; // what the client asked for, and the pages the user had to g
 async function openBrowser(address) {
   const asked = new URL(address).searchParams;
   const { leftTo, steps } = await answerPages(address, browser);
-  visits.push({ scope: asked.get('scope'), strength: asked.get('acr_values'), steps });
+  // Keycloak may list permissions in any order.
+  visits.push({ scope: asked.get('scope').split(' ').sort().join(' '), strength: asked.get('acr_values'), steps });
   await fetch(leftTo, { headers: { connection: 'close' } });
 }
 const create = (log) => new Login({ server: RESOURCE, clientId: CLIENT_ID, openBrowser, log });
@@ -33,7 +34,7 @@ try {
   check('to write: at most to agree',
     write?.scope === 'notes:read notes:write' && pages(write) === 'nothing', JSON.stringify(write));
   check('to delete: the password and a one-time code',
-    remove?.scope === 'notes:read notes:write notes:delete' && pages(remove) === 'password and code', JSON.stringify(remove));
+    remove?.scope === 'notes:delete notes:read notes:write' && pages(remove) === 'password and code', JSON.stringify(remove));
 
   console.log('\nWhen the server no longer accepts the login for deleting');
   visits.length = 0;

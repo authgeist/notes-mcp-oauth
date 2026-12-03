@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node src/main.ts",
     "demo": "node client/main.ts",
-    "test": "tsc && vitest run"
+    "test": "tsc && vitest run",
+    "check": "node scripts/check-all.mjs"
   },
   "devDependencies": {
     "@types/express": "5.0.6",

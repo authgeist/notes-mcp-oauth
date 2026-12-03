@@ -1,6 +1,6 @@
 # Project plan
 
-Status: **plan approved, steps 0 to 9 done**. Step 10 is next. The demo client discovers where to log in, uses the tools, and steps up to delete a note.
+Status: **plan approved, steps 0 to 10 done**. Everything in the plan works and is tested. Only the optional step 11 is left.
 
 The rules behind these choices, with links and MUST/SHOULD levels, are in [spec-notes.md](spec-notes.md).
 
@@ -145,6 +145,8 @@ After step-up the user can delete for up to 5 minutes. Then the server asks agai
 | A website calls the local server (DNS rebinding) | `Origin` and `Host` checks, listening on `127.0.0.1` only | None known |
 | Secrets end up in git | Generated locally in `.local/`, ignored by git, checked before each commit | Human error |
 
+Most of these are tried against the real Keycloak by `npm run check`. Not tried there: prompt injection, which has no automatic test, and a token that expires, which is tested with locally made tokens.
+
 ## Build steps
 
 Each step ends with a stop for review. The riskiest part, Keycloak's experimental features, comes first, before code depends on it.
@@ -166,7 +168,9 @@ Each step ends with a stop for review. The riskiest part, Keycloak's experimenta
 
 Steps 4 to 8 do not need Docker. They can go first if you prefer to install it later, at the cost of learning about Keycloak problems later.
 
-## Decisions for you
+## Decisions
+
+The recommendations below were followed. The licence is still open.
 
 1. **Experimental Keycloak features.** Recommended: use them, pinned to 26.8.2, and say so clearly in the README. They are the only way to do CIMD with automatic fetching in Keycloak today.
 2. **Docker.** Needed from step 1. Recommended: Docker Desktop, which is free for personal use. Nothing is installed until you say yes.
