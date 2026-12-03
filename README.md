@@ -2,7 +2,7 @@
 
 A personal notes server for AI assistants, protected with OAuth. It follows the [2026-07-28 authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) of the Model Context Protocol (MCP).
 
-> **Status: early.** The Keycloak side works: login with a client metadata document, tokens only for this server, and a one-time code before deleting. The notes storage works too. The MCP server tells clients where to log in, accepts only genuine tokens made for it, and has all its tools. Deleting needs a new one-time code. The client in the diagrams does not exist yet. Until then, check scripts play its part. See the [plan](docs/plan.md).
+> **Status: it works, with final tests to come.** Keycloak, the MCP server and a demo client run together on one computer: the client discovers where to log in, uses the tools, and asks for a one-time code before deleting. One command for all checks and a last review of this page are still missing. See the [plan](docs/plan.md).
 
 ## What it shows
 
@@ -168,6 +168,7 @@ sequenceDiagram
 
 - **Two Keycloak features used here are experimental:** Client ID Metadata Documents and resource indicators. Keycloak says they may change in breaking ways, so the version is pinned to 26.8.2. This is a learning project, not a production template.
 - The CIMD standard is still a draft.
+- Keycloak asks for consent once and then remembers it. After that, another program on the same computer could pretend to be the demo client and read or write notes. It could not delete them.
 - Keycloak's consent page does not show the address the user is sent back to. The MCP specification requires that, so this rule is not met yet.
 - MCP clients that run inside a web page cannot connect. The server refuses all requests made by web pages.
 - A stolen access token works until it expires, after at most 5 minutes.
@@ -230,11 +231,35 @@ Start the MCP server next to the real Keycloak, try real and misused tokens and 
 node scripts/check-server.mjs
 ```
 
-To keep it running, use this instead, and stop it with Ctrl+C. Notes are kept in `.local/notes.sqlite`:
+Do the same with the demo client. The script plays the user with a browser, so this needs no clicking. It can take up to two minutes:
+
+```powershell
+node scripts/check-client.mjs
+```
+
+### Try the demo yourself
+
+Start the server and leave it running. Stop it with Ctrl+C. Notes are kept in `.local/notes.sqlite`:
 
 ```powershell
 npm start
 ```
+
+In a second terminal, start the demo client. It opens your browser, where you log in. It creates one note, reads it and deletes it again:
+
+```powershell
+npm run demo
+```
+
+In a third terminal, show the demo user's name, password and a one-time code. Run it again when the login page asks for a code, because each one works only once and for a short time:
+
+```powershell
+node scripts/demo-user.mjs
+```
+
+Your browser warns about the login page's certificate because it was made on your own computer.
+
+### Other notes
 
 On Windows with Node 24.15, the test run sometimes stops with `Worker exited unexpectedly`. Node itself crashes while the tests open many connections. It also happens with a bare Node program, without this project's code. Run the tests again if you see it.
 

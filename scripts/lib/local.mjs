@@ -6,7 +6,7 @@ import tls from 'node:tls';
 const local = join(import.meta.dirname, '..', '..', '.local');
 
 export { ISSUER, RESOURCE } from '../../src/config.ts';
-export const CLIENT_ID = 'https://client.notes.test:9443/client.json';
+export { CLIENT_ID } from '../../client/config.ts';
 
 // Trust only our own CA, and only inside this process.
 export function trustLocalCa() {

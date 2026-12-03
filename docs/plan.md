@@ -1,6 +1,6 @@
 # Project plan
 
-Status: **plan approved, steps 0 to 8 done**. Step 9 is next. All tools work, each with its own permission, and deleting needs a new one-time code.
+Status: **plan approved, steps 0 to 9 done**. Step 10 is next. The demo client discovers where to log in, uses the tools, and steps up to delete a note.
 
 The rules behind these choices, with links and MUST/SHOULD levels, are in [spec-notes.md](spec-notes.md).
 
@@ -114,6 +114,8 @@ The server checks the login in two places. A check in front of the tools sends t
 
 After step-up the user can delete for up to 5 minutes. Then the server asks again, even if the client refreshed its token, because refreshing does not count as logging in. A token refreshed more than 2 minutes after the code no longer has `otp` in `amr`, so a client that refreshes early is asked again sooner.
 
+**The client decides by itself what to do after each refusal.** The MCP SDK can do a whole login, but step 9 showed two things that do not fit here. After the second answer it only refreshes the token, which is not a new login, and so it fails. And if the login server does not support client metadata documents, it tries to register the client (DCR). So the demo client uses the SDK's separate steps and decides between them in `client/login.ts`. Other MCP clients built on this SDK version will probably stop with an error at the second answer. This has not been tried.
+
 **Honest limit:** step-up proves the user was there recently. It does not prove they meant to delete *this* note. Within those 5 minutes a misled assistant could delete more than intended. A confirmation for each deletion could be a later addition.
 
 **Proven in step 3** with `scripts/check-stepup.mjs`:
@@ -137,7 +139,7 @@ After step-up the user can delete for up to 5 minutes. Then the server asks agai
 | `acr_values` removed in the browser | The server checks the token, not the request | None known |
 | An attacker who knows the password registers their own OTP device | New users must set up the device at first login, before any notes exist. Adding another one needs a code from the first | Whoever logs in first |
 | A password-only login in another client makes an old step-up look new | The server also checks `amr` | A code up to 7 minutes old |
-| A fake client uses someone else's metadata document and a localhost callback | Trusted domain list, consent screen, PKCE | Known CIMD limit: a local program can pretend to be another one. Keycloak's consent screen does not show the callback address either |
+| A fake client uses someone else's metadata document and a localhost callback | Trusted domain list, consent screen, PKCE | Known CIMD limit: a local program can pretend to be another one. Keycloak remembers consent, so after the first time such a program could get read and write access without any question, if the user is logged in. Deleting always needs the password and a code. Keycloak's consent screen does not show the callback address either |
 | A malicious client ID makes Keycloak call internal addresses (SSRF) | Short trusted domain list, size limit | Wider blocking arrives in a later Keycloak version |
 | Stolen authorization code, or a mix-up between servers | PKCE, `state`, `iss` check | None known |
 | A website calls the local server (DNS rebinding) | `Origin` and `Host` checks, listening on `127.0.0.1` only | None known |

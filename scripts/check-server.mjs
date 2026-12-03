@@ -3,26 +3,15 @@
 // uses the tools, deleting included. It also plays the demo user's authenticator
 // app, so it can take up to a minute. The notes go into a temporary file.
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { networkInterfaces, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { networkInterfaces } from 'node:os';
 import { Browser } from './lib/browser.mjs';
 import { check, finish, logIn, readToken, redeem, refresh, token } from './lib/login.mjs';
 import { CLIENT_ID, ISSUER, RESOURCE, readSecrets } from './lib/local.mjs';
+import { startServer } from './lib/server.mjs';
 
 const { port, origin } = new URL(RESOURCE);
-const folder = mkdtempSync(join(tmpdir(), 'notes-check-'));
-const server = spawn(process.execPath, [join(import.meta.dirname, '..', 'src', 'main.ts')], {
-  stdio: ['ignore', 'pipe', 'inherit'],
-  env: { ...process.env, NOTES_FILE: join(folder, 'notes.sqlite') },
-});
-process.on('exit', () => server.kill());
-await new Promise((ready, failed) => {
-  server.stdout.once('data', ready);
-  server.once('exit', () => failed(new Error(`The server did not start. Is something else using port ${port}?`)));
-});
+const stop = await startServer();
 
 const VERSION = '2026-07-28';
 const call = (headers, method = 'tools/list', params = {}) => fetch(RESOURCE, {
@@ -170,5 +159,4 @@ for (const address of addresses) if (await reachable(address)) open.push(address
 check(`closed on this computer's ${addresses.length} network address(es)`, open.length === 0, open);
 
 finish();
-server.once('exit', () => rmSync(folder, { recursive: true, force: true }));
-server.kill();
+stop();

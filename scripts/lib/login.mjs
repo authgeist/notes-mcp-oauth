@@ -57,13 +57,12 @@ export function pageKind(page) {
   return 'other';
 }
 
-// Answers Keycloak's pages until it returns to the client.
+// Plays the user: answers Keycloak's pages until it returns to the client.
 // `steps` lists the pages the user had to go through.
-export async function logIn(changes, browser = new Browser(), { code } = {}) {
-  const request = authorizationRequest(changes);
+export async function answerPages(url, browser, code) {
   const steps = [];
   let consent = '';
-  let page = await browser.open(request.url);
+  let page = await browser.open(url);
   while (!page.leftTo) {
     const kind = pageKind(page);
     if (steps.includes(kind)) throw new Error(`Keycloak showed the ${kind} page twice`);
@@ -77,7 +76,13 @@ export async function logIn(changes, browser = new Browser(), { code } = {}) {
     steps.push(kind);
     page = await browser.open(Browser.formAction(page), await answer());
   }
-  return { ...request, browser, steps, consent, callback: page.leftTo, code: page.leftTo.searchParams.get('code') };
+  return { leftTo: page.leftTo, steps, consent };
+}
+
+export async function logIn(changes, browser = new Browser(), { code } = {}) {
+  const request = authorizationRequest(changes);
+  const { leftTo, steps, consent } = await answerPages(request.url, browser, code);
+  return { ...request, browser, steps, consent, callback: leftTo, code: leftTo.searchParams.get('code') };
 }
 
 export async function token(params) {
