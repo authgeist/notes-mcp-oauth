@@ -1,0 +1,16 @@
+{
+  "name": "notes-mcp-oauth",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A personal notes MCP server protected with OAuth",
+  "type": "module",
+  "engines": { "node": ">=24.15" },
+  "scripts": {
+    "test": "tsc && vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

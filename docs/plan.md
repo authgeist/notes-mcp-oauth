@@ -1,6 +1,6 @@
 # Project plan
 
-Status: **plan approved, steps 0 to 3 done**. Step 4 is next. No server code has been written yet.
+Status: **plan approved, steps 0 to 4 done**. Step 5 is next. The notes storage exists, but no server uses it yet.
 
 The rules behind these choices, with links and MUST/SHOULD levels, are in [spec-notes.md](spec-notes.md).
 
@@ -43,7 +43,7 @@ Build a small personal notes server for AI assistants that shows, end to end, ho
 | Authorization server | Keycloak 26.8.2 in Docker, version pinned | First release line where CIMD and resource indicators work together |
 | Tests | `vitest` | Fast, works with TypeScript |
 
-Exact package versions get pinned when they are first installed.
+Exact package versions get pinned when they are first installed. Node 24 runs the TypeScript files directly, so there is no build step.
 
 ## Local addresses
 
@@ -76,6 +76,7 @@ Only Keycloak reads the client document, so it can live on a small static web se
 - Every request needs a valid token with at least one `notes:` scope. `tools/list` shows all tools, so a client can discover that deleting exists and then ask for permission.
 - A tool without a declared scope must stop the server from starting. Forgetting one cannot open a hole.
 - The metadata lists only `notes:read`, the minimum to begin. Other scopes are requested when needed.
+- A title has at most 200 characters and a note at most 100,000. The number of notes and old versions is not limited: removing old versions automatically would make `update_note` destructive. That is fine on your own computer, but a public server would need a limit.
 - A note belongs to the token's issuer and subject (`iss` + `sub`). Asking for someone else's note gives the same "not found" answer as a note that does not exist.
 
 ## Token checks

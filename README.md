@@ -2,7 +2,7 @@
 
 A personal notes server for AI assistants, protected with OAuth. It follows the [2026-07-28 authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) of the Model Context Protocol (MCP).
 
-> **Status: early.** The Keycloak side works: login with a client metadata document, tokens only for this server, and a one-time code before deleting. The MCP server and the client do not exist yet, so most of this page describes what is going to be built. See the [plan](docs/plan.md).
+> **Status: early.** The Keycloak side works: login with a client metadata document, tokens only for this server, and a one-time code before deleting. The notes storage works too. The MCP server and the client do not exist yet, so most of this page describes what is going to be built. See the [plan](docs/plan.md).
 
 ## What it shows
 
@@ -212,6 +212,16 @@ node scripts/check-stepup.mjs
 ```
 
 The admin console is at <https://localhost:8443/admin>. Your browser warns about the certificate because it was made on your own computer. The user name and password are in `.local/keycloak.env`.
+
+Install the development tools and run the tests. They do not need Docker:
+
+```powershell
+npm ci
+```
+
+```powershell
+npm test
+```
 
 Stop everything and delete Keycloak's data. The next start loads the realm file again, so do this after changing `keycloak/notes-realm.json`:
 
