@@ -1,0 +1,5 @@
+/* The page for the one-time code comes right after the password, so it does not
+   need to show the user name again. */
+[data-page-id="login-login-otp"] .pf-v5-c-form__group:has(#kc-attempted-username) {
+  display: none;
+}

@@ -212,7 +212,7 @@ Start the server and leave it running. Stop it with Ctrl+C. Notes are kept in `.
 npm start
 ```
 
-In a second terminal, start the demo client. It opens your browser, where you log in. It creates one note, reads it and deletes it again:
+In a second terminal, start the demo client. It creates one note, reads it and deletes it again. Each new permission opens a browser tab: to read, to write and to delete. A tab where you had nothing to do closes by itself, if the browser allows it:
 
 ```powershell
 npm run demo
@@ -256,7 +256,7 @@ On Windows with Node 24.15, `npm test` sometimes stops with `Worker exited unexp
 | --- | --- |
 | `src/` | The MCP server. `auth/` checks tokens and logins, `http/` answers requests, `mcp/` has the tools, `notes/` the storage |
 | `client/` | The demo client. `login.ts` has all the login decisions |
-| `keycloak/` | The Keycloak configuration: permissions, login steps and client rules |
+| `keycloak/` | The Keycloak configuration: permissions, login steps and client rules. `theme/` hides the user name on the page for the one-time code |
 | `client-document/` | The client metadata document, and two others for tests |
 | `scripts/` | Setup and checks |
 | `docs/` | The [project plan](docs/plan.md) with threats and decisions, and the [spec and Keycloak notes](docs/spec-notes.md): what is a MUST, what is a SHOULD, and what Keycloak supports |

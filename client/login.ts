@@ -113,7 +113,7 @@ export class Login implements AuthProvider {
     const keycloak = this.#keycloak ??= await this.#discover(metadataUrl);
     const { clientId, openBrowser } = this.#options;
     const state = randomBytes(32).toString('base64url');
-    const callback = await waitForCallback(state, LOGIN_TIMEOUT);
+    const callback = await waitForCallback(state, LOGIN_TIMEOUT, scope);
     try {
       // The permissions it already had plus the new one, or the old ones would be lost.
       const wanted = computeScopeUnion(this.#tokens?.scope, scope);

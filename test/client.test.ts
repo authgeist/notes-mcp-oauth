@@ -228,10 +228,17 @@ test('only the two servers are ever contacted', async () => {
   expect([...contacted].sort()).toEqual(['https://login.example', 'https://notes.example']);
 });
 
-test.each([['code=abc', 'Well done'], ['error=access_denied', 'No login']])('the last page fits the answer: %s', async (query, text) => {
-  const { redirectUri, close } = await waitForCallback('right', 1000);
+test.each([
+  ['code=abc', 'notes:read', 'Well done', true],
+  ['code=abc', 'notes:write', 'write notes too', true],
+  ['code=abc', 'notes:delete', 'Code accepted', true],
+  ['error=access_denied', 'notes:read', 'No login', false],
+])('the last page fits the answer: %s for %s', async (query, scope, text, closes) => {
+  const { redirectUri, close } = await waitForCallback('right', 1000, scope);
   try {
-    expect(await (await fetch(`${redirectUri}?state=right&${query}`)).text()).toContain(text);
+    const page = await (await fetch(`${redirectUri}?state=right&${query}`)).text();
+    expect(page).toContain(text);
+    expect(page.includes('window.close()')).toBe(closes);
   } finally {
     close();
   }

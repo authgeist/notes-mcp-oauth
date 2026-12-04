@@ -19,7 +19,8 @@ services:
       # Only this computer can connect. The plain HTTP port is not published.
       - "127.0.0.1:8443:8443"
     volumes:
-      - ./keycloak:/opt/keycloak/data/import:ro
+      - ./keycloak/notes-realm.json:/opt/keycloak/data/import/notes-realm.json:ro
+      - ./keycloak/theme:/opt/keycloak/themes/notes:ro
       - ./.local/certs/keycloak.crt:/certs/keycloak.crt:ro
       - ./.local/certs/keycloak.key:/certs/keycloak.key:ro
       - ./.local/certs/ca.crt:/certs/ca.crt:ro

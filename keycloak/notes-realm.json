@@ -2,6 +2,7 @@
   "realm": "notes",
   "displayName": "Personal notes",
   "enabled": true,
+  "loginTheme": "notes",
   "sslRequired": "all",
   "registrationAllowed": false,
   "resetPasswordAllowed": false,
