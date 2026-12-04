@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { FetchLike } from '@modelcontextprotocol/client';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { waitForCallback } from '../client/callback.ts';
 import { connect, useTool } from '../client/demo.ts';
 import { Login } from '../client/login.ts';
 
@@ -225,4 +226,13 @@ describe('an expired token', () => {
 test('only the two servers are ever contacted', async () => {
   await connect(create());
   expect([...contacted].sort()).toEqual(['https://login.example', 'https://notes.example']);
+});
+
+test.each([['code=abc', 'Well done'], ['error=access_denied', 'No login']])('the last page fits the answer: %s', async (query, text) => {
+  const { redirectUri, close } = await waitForCallback('right', 1000);
+  try {
+    expect(await (await fetch(`${redirectUri}?state=right&${query}`)).text()).toContain(text);
+  } finally {
+    close();
+  }
 });

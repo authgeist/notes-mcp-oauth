@@ -8,6 +8,16 @@ const PAGE_HEADERS = {
   connection: 'close',
 };
 
+const WELL_DONE = `🎉 Well done, Keycloak believes you are you!
+
+Your notes are waiting. They promise they haven't been talking about you.
+
+You can close this page and go back to the terminal.`;
+
+const NO_LOGIN = `🙈 No login this time. Your notes will pretend they never saw you.
+
+You can close this page. The terminal says what happened.`;
+
 export interface Callback {
   redirectUri: string;
   answer: Promise<URLSearchParams>;
@@ -26,7 +36,7 @@ export async function waitForCallback(state: string, timeout: number): Promise<C
       res.writeHead(400, PAGE_HEADERS).end('This is not the login the client is waiting for.');
       return;
     }
-    res.writeHead(200, PAGE_HEADERS).end('You can close this page and go back to the client.');
+    res.writeHead(200, PAGE_HEADERS).end(url.searchParams.has('code') ? WELL_DONE : NO_LOGIN);
     resolve(url.searchParams);
   });
   await new Promise<void>((ready, failed) => server.once('error', failed).listen(0, '127.0.0.1', ready));
