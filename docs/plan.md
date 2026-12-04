@@ -170,10 +170,10 @@ Steps 4 to 8 do not need Docker. They can go first if you prefer to install it l
 
 ## Decisions
 
-The recommendations below were followed. The licence is still open.
+These were decided along the way.
 
-1. **Experimental Keycloak features.** Recommended: use them, pinned to 26.8.2, and say so clearly in the README. They are the only way to do CIMD with automatic fetching in Keycloak today.
-2. **Docker.** Needed from step 1. Recommended: Docker Desktop, which is free for personal use. Nothing is installed until you say yes.
-3. **Local certificates.** Recommended: do not add the throwaway certificate authority to Windows. Your browser shows a warning for `localhost` that you accept once, and nothing on your system changes.
-4. **Project name.** `notes-mcp-oauth` for now. Easy to change before the first commit.
-5. **Licence.** None added yet. MIT is a common choice for a portfolio project.
+1. **Experimental Keycloak features.** Used, pinned to 26.8.2, and the README says so clearly. They are the only way to do CIMD with automatic fetching in Keycloak today.
+2. **Docker.** Needed from step 1. Docker Desktop is free for personal use.
+3. **Local certificates.** The throwaway certificate authority is not added to Windows. Your browser shows a warning for `localhost` that you accept once, and nothing on your system changes.
+4. **Project name.** `notes-mcp-oauth`.
+5. **Licence.** MIT.

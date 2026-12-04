@@ -260,3 +260,7 @@ On Windows with Node 24.15, `npm test` sometimes stops with `Worker exited unexp
 | `client-document/` | The client metadata document, and two others for tests |
 | `scripts/` | Setup and checks |
 | `docs/` | The [project plan](docs/plan.md) with threats and decisions, and the [spec and Keycloak notes](docs/spec-notes.md): what is a MUST, what is a SHOULD, and what Keycloak supports |
+
+## Licence
+
+[MIT](LICENSE)
